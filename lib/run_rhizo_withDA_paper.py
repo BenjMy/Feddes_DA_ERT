@@ -1,0 +1,308 @@
+import os
+import numpy as np
+import rhizo_tools
+from pyCATHY.DA.cathy_DA import DA
+from pyCATHY.DA import perturbate
+from pyCATHY.DA.cathy_DA import perturbate_parm, dictObs_2pd
+from pyCATHY.DA.observations import read_observations, prepare_observations, make_data_cov
+
+#%%
+# https://gitlab.kitware.com/paraview/paraview/-/issues/20019
+
+
+# RMSE is average differences over the observations
+# RMSE_ERT (mean of all observations=all ert mesh nodes), RMSE_SWC, need to differentiate between observations
+import argparse
+from rhizo_scenarii.DA_scenarii_paper import load_scenario 
+
+
+def get_cmd():
+    parser = argparse.ArgumentParser(description='Process')
+    # parser.add_argument('sc', type=int, help='scenario nb')
+    #  #Feddes_irr, ref_scenario_irr_het_soil_f5, hetsoil_irr, Archie, Feddes_RWU
+    # -------------------------------------------------------------------------------------------------------
+    parser.add_argument('-study','--study', type=str, help='study selection', required=False, default='test')
+    parser.add_argument('-sc','--sc', help='scenario nb', required=False, default=0)
+    parser.add_argument('-nens','--nens', type=int, help='nb of ensemble', required=False, default=4)
+    parser.add_argument('-openLoop','--openLoop', type=int, help='openLoop',default=0)
+    parser.add_argument('-freq','--freq', type=int, help='freq',default=1)
+    # parser.add_argument('-DAtype',type=str, help='type of DA',default='enkf_analysis_inflation') #enkf_Evensen2009_Sakov
+    parser.add_argument('-DAtype',type=str, help='type of DA',default='enkf_Evensen2009_Sakov')
+    parser.add_argument('-damping',type=float, help='damping factor',default=1)
+    parser.add_argument('-dataErr',type=float, help='error data',default=0.05)
+    parser.add_argument('-parallel',type=int, help='parallel computing',default=1)
+    # parser.add_argument('-DAtype',type=str, help='Type of DA',default='enkf_analysis_inflation')
+    # parser.add_argument('-DAtype',type=str, help='Type of DA',default='pf')
+
+
+    args = parser.parse_args()
+
+    return(args)
+
+
+if __name__ == '__main__':
+    
+    args = get_cmd()
+
+
+    #%% Scenario description
+    
+    """We initiate a CATHY object; if the the CATHY src files are not included within the 'path2prj', they are automatically fetched from the gitbucket (providing the notebook is initiate locally with an internet connection)"""
+    
+    path2prj ='rhizo_models_paper'    
+    
+    scenarii = load_scenario(study=args.study)
+    
+    Snb = int(args.sc) # 3 # -1
+    NENS = int(args.nens) #128 128*2
+    open_loop_run = bool(args.openLoop)
+    parallel = bool(args.parallel)
+    DA_type = args.DAtype
+    prj_name = list(scenarii)[Snb] 
+    
+
+    #%% load solution parameters
+    
+    import pickle
+    with open(os.path.join(path2prj, 
+                           scenarii[prj_name]['ref_scenario'], 
+                           scenarii[prj_name]['ref_scenario'] + '.pkl'), 'rb') as f:
+        solution_parm = pickle.load(f)
+    print(solution_parm)
+    
+
+    #%% Update input files
+    pmin = solution_parm['pmin']
+    
+    # os.getcwd()
+    nb_of_days = solution_parm['nb_of_days']
+    """We initiate a CATHY object; if the the CATHY src files are not included within the 'path2prj', they are automatically fetched from the gitbucket (If the notebook is initiate locally with an internet connection)"""
+    
+    # path2prj ='mary_rhizo_withDA'
+    times = list(np.arange(0,solution_parm['nb_of_days']*86400,solution_parm['delta_t']))
+    simu_time_max = times[-1]+1
+    
+    #%% ERT settings
+    
+    pathERT =  solution_parm['pathERT_results'] # '/home/ben/Documents/CATHY/pyCATHY/ERT_fwd_DA_sol_rhizo/'
+    path_inputs_rhizo = '/home/ben/Documents/CATHY/pyCATHY/inputs_rhizo/'
+    prjERT = scenarii[prj_name]['ref_scenario']
+    
+    meshERT = path_inputs_rhizo + 'mesh/BaseRhizo.vtk'
+    sequenceERT = path_inputs_rhizo +  'sequences/SequenceERT_Rhizo_71Elecs.shm'
+    data_format = 'pygimli'
+    elecs= np.genfromtxt(path_inputs_rhizo + 'mesh/elecsXYZ.csv', delimiter=",",skip_header=1)
+    
+    
+    
+    #%% Resampling
+
+    resample = np.arange(0,len(times),args.freq)   
+    time_sampled = [times[i] for i in resample]
+    # solution_parm['forcing'] = [solution_parm['forcing'][i] for i in resample]
+    solution_parm['forcing']  = [solution_parm['forcing'][i] for i in resample]
+    
+    
+# len(resample)
+# len(solution_parm['forcing'] )
+    
+    #%% Create new project dir to save DA results
+    
+    
+    prj_name = (list(scenarii)[Snb] +
+              '_F' + str(args.freq) +
+              '_OL' + str(args.openLoop) +
+              '_NENS' + str(args.nens) +
+              '_DAtyp' + args.DAtype + 
+              '_alpha' + str(args.damping) +
+              '_DataErr' + str(args.dataErr) 
+              )
+    
+    if 'inflation' in args.DAtype:
+        prj_name += '_alpha' + str(args.damping)
+    
+    #%%
+    import pandas as pd
+    import re
+    log_simu_done = pd.read_csv('log_simu_done.csv')
+    
+    
+    # find last id
+    new_simu = pd.DataFrame()
+    d = {}
+    id_exist = []
+    # check if name already existing
+    if (log_simu_done['simu_name'].eq(prj_name)).any():
+        bool_exist = (log_simu_done['simu_name'].eq(prj_name))
+        print('already existing overwrite')
+        id_exist = [i for i, x in enumerate(bool_exist) if x]
+        idsimu = id_exist
+        if len(idsimu)>1:
+            raise ValueError('impossible')
+    else:
+        idsimu = max(log_simu_done['id']) + 1
+        
+    d['id']= idsimu
+    d['simu_name']= prj_name
+    d['nens']= args.nens
+    if 'ArchiePert' in scenarii[list(scenarii)[Snb]]['ref_scenario']:
+        d['ArchiePert']= True
+    else:
+        d['ArchiePert']= False
+        
+    if 'noise' in scenarii[list(scenarii)[Snb]]['ref_scenario']:
+        l = re.split('noise', scenarii[list(scenarii)[Snb]]['ref_scenario'])
+        d['sol_noise_level']= int(l[-1])/100
+    else:
+        d['sol_noise_level']= 0.05
+        
+    d['simu_name']= prj_name
+    output_keys = ['%rejected','full_run']
+    for o in output_keys:
+        d[o] = np.NaN
+    for c in log_simu_done.columns:
+        if c in list(vars(args).keys()):
+            # print(c)
+            d[c] =vars(args)[c]
+        elif c in scenarii[list(scenarii)[Snb]].keys():
+            if c == 'listUpdateParm':
+                d[c] = ' '.join(scenarii[list(scenarii)[Snb]][c])
+            else:
+                d[c] = scenarii[list(scenarii)[Snb]][c]
+                
+    new_simu = pd.DataFrame(d,index=[idsimu])
+    if len(id_exist)>0:
+        log_simu_done.iloc[id_exist]=new_simu
+    else:
+        log_simu_done = log_simu_done.append(new_simu)
+
+    log_simu_done.to_csv('log_simu_done.csv', index=False)
+        
+        
+    #%%
+    path2prj ='rhizo_withDA_paper'
+    simu_DA = DA(dirName=path2prj, 
+                prj_name=prj_name,
+                notebook=False) #
+    
+    #%% read ERT data observation
+    
+    ERT    = {
+                'data_type': '$ERT$', # units
+                'units': '$\Ohm$', # units transfer_resistances
+                'forward_mesh_vtk_file': meshERT, # units transfer_resistances
+                'sequenceERT': sequenceERT, # units transfer_resistances
+                'instrument': 'Syscal', # units transfer_resistances
+                'data_format': data_format, # units transfer_resistances
+            }
+    
+    data_measure = {}
+    for i, tt in enumerate(time_sampled):
+        
+        # try:
+        # csv file observation generated by resipy
+        filename = os.path.join(pathERT, prjERT, 'ER_predicted_sol_t' + str(i) + '.csv')
+            
+        # need to call read_real_data as many times as variable to perturbate
+        # return a dict merging all variable perturbate to parse into prepare_DA
+        data_measure = read_observations(
+                                        data_measure,
+                                        filename, 
+                                        data_type = 'ERT', 
+                                        data_err = args.dataErr, # instrumental error
+                                        show=True,
+                                        tA=tt,
+                                        obs_cov_type='data_err', #data_err
+                                        elecs=elecs,
+                                        meta=ERT
+                                        ) # data_err  reciprocal_err
+        
+
+    data_measure_df = dictObs_2pd(data_measure) 
+    data_cov_stacked_times = [] # need to define covariance matrice for each assimilation times
+    for i, tt in enumerate(time_sampled):
+        data_cov = data_measure_df['data_cov'].iloc[i]
+        data_cov_stacked_times.append(data_cov)
+        
+    simu_DA.stacked_data_cov = data_cov_stacked_times
+    # np.shape(simu_DA.stacked_data_cov[0])[0]
+       
+    #%% Update parameters
+
+
+    simu_DA = rhizo_tools.update_rhizo_inputs_from_solution(simu_DA, 
+                                                            nb_of_days=nb_of_days,
+                                                            solution = solution_parm,
+                                                            tobs=time_sampled) # ZROOT = 0.2
+
+
+    #%% perturbated variable 
+    
+
+    
+    list_pert = perturbate.perturbate(simu_DA, scenarii[list(scenarii)[Snb]], NENS)
+    
+    
+    var_per_dict_stacked = {}
+    for dp in list_pert:
+        
+        np.random.seed(1)
+        
+        # need to call perturbate_var as many times as variable to perturbate
+        # return a dict merging all variable perturbate to parse into prepare_DA
+        var_per_dict_stacked = perturbate_parm(
+                                    var_per_dict_stacked,
+                                    parm=dp, 
+                                    type_parm = dp['type_parm'], # can also be VAN GENUCHTEN PARAMETERS
+                                    mean =  dp['mean'],
+                                    sd =  dp['sd'],
+                                    sampling_type =  dp['sampling_type'],
+                                    ensemble_size =  dp['ensemble_size'], # size of the ensemble
+                                    per_type= dp['per_type'],
+                                    savefig= os.path.join(prj_name,
+                                                          prj_name + dp['savefig'])
+                                    )
+
+    #%%
+    
+    # TEMPORARY as alll models dnt have this attribeut
+    if not 'pert_sigma_Archie' in solution_parm.keys():
+        solution_parm['pert_sigma_Archie'] = [0]
+    if not 'rFluid_Archie' in solution_parm.keys():       
+        simu_DA._mapping_petro_init()
+        solution_parm.update(simu_DA.Archie_parms)
+           
+    simu_DA.set_Archie_parm(
+                            rFluid_Archie=solution_parm['rFluid_Archie'],
+                            a_Archie=solution_parm['a_Archie'],
+                            m_Archie=solution_parm['m_Archie'],
+                            n_Archie=solution_parm['n_Archie'],
+                            pert_sigma_Archie=solution_parm['pert_sigma_Archie']
+                            )
+    
+    #%% Run assimilation cycle
+    
+    simu_DA.run_DA_sequential(
+                              DTMIN=1e2,DELTAT=1e2,
+                              parallel=parallel,    
+                              dict_obs= data_measure,
+                              list_assimilated_obs='all', # default
+                              list_parm2update=scenarii[list(scenarii)[Snb]]['listUpdateParm'],
+                              DA_type=DA_type, #'pf_analysis', # default
+                              dict_parm_pert=var_per_dict_stacked,
+                              open_loop_run=open_loop_run,
+                              threshold_rejected=80,
+                              damping=args.damping                    
+                              )
+    
+    
+    if idsimu == 0:
+        # Move to data pytest folder
+        # ---------------------------
+        import shutil
+        source = os.path.join(simu_DA.workdir,simu_DA.project_name)
+        destination = '/home/ben/Documents/GitHub/BenjMy/pycathy_wrapper/pyCATHY/tests/data/simu_test_DA/ERT_DA/'
+        dest = shutil.copytree(source, destination,  dirs_exist_ok=True) 
+        # ---------------------------
+
+

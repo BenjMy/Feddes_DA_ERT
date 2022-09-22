@@ -1,0 +1,11 @@
+id,simu_name,ArchiePert,sol_noise_level,%rejected,full_run,openLoop,nens,freq,dataErr,damping,listUpdateParm,study,ref_scenario,DAtype
+0,uniroot_ic_F1_OL0_NENS5_DAtypenkf_Evensen2009_Sakov_alpha1_DataErr0.05,True,0.05,,,0.0,5,1,0.05,1,St. var.,test,model_uni_root_ArchiePert0_f1_noise5,
+1,uniroot_ic_PCREF_ZROOT_noise5_F1_OL1_NENS32_DAtypenkf_Evensen2009_Sakov_alpha1_DataErr0.05,True,0.05,,,1.0,32,1,0.05,1,St. var. ZROOT PCREF,noise,model_uni_root_ArchiePert0_f1_noise5,
+2,uniroot_ic_PCREF_ZROOT_noise15_F1_OL0_NENS32_DAtypenkf_Evensen2009_Sakov_alpha1_DataErr0.15,32,True,0.15,,,0,1,0.15,1,St. var. ZROOT PCREF,noise,model_uni_root_ArchiePert0_f1_noise15,enkf_Evensen2009_Sakov
+3,uniroot_ic_PCREF_ZROOT_noise15_F1_OL0_NENS32_DAtypenkf_Evensen2009_Sakov_alpha1_DataErr0.05,32,True,0.15,,,0,1,0.05,1,St. var. ZROOT PCREF,noise,model_uni_root_ArchiePert0_f1_noise15,enkf_Evensen2009_Sakov
+4,uniroot_ic_PCREF_ZROOT_updPCREF_ZROOT_F1_OL0_NENS64_DAtypenkf_Evensen2009_Sakov_alpha1_DataErr0.05,64,True,0.05,,,0,1,0.05,1,St. var. ZROOT PCREF,Feddes_UniRoots_scenarii,model_uni_root_ArchiePert0_f1_noise5,enkf_Evensen2009_Sakov
+5,uniroot_ic_PCREF_ZROOT_updPCREF_ZROOT_F1_OL0_NENS128_DAtypenkf_Evensen2009_Sakov_alpha1_DataErr0.05,128,True,0.05,,,0,1,0.05,1,St. var. ZROOT PCREF,Feddes_UniRoots_scenarii,model_uni_root_ArchiePert0_f1_noise5,enkf_Evensen2009_Sakov
+6,uniroot_ic_PCREF_ZROOT_updPCREF_ZROOT_F4_OL0_NENS32_DAtypenkf_Evensen2009_Sakov_alpha1_DataErr0.05,32,True,0.05,,,0,4,0.05,1,St. var. ZROOT PCREF,Feddes_UniRoots_scenarii,model_uni_root_ArchiePert0_f1_noise5,enkf_Evensen2009_Sakov
+7,uniroot_ic_F4_OL0_NENS4_DAtypenkf_Evensen2009_Sakov_alpha1_DataErr0.05,4,True,0.05,,,0,4,0.05,1,St. var.,test,model_uni_root_ArchiePert0_f1_noise5,enkf_Evensen2009_Sakov
+8,uniroot_ic_PCREF_ZROOT_noise15_F4_OL0_NENS32_DAtypenkf_Evensen2009_Sakov_alpha1_DataErr0.15,True,0.15,,,0.0,32,4,0.15,1,St. var. ZROOT PCREF,noise,model_uni_root_ArchiePert0_f1_noise15,enkf_Evensen2009_Sakov
+9,uniroot_ic_PCREF_ZROOT_updPCREF_ZROOT_F4_OL0_NENS128_DAtypenkf_Evensen2009_Sakov_alpha1_DataErr0.05,True,0.05,,,0.0,128,4,0.05,1,St. var. ZROOT PCREF,Feddes_UniRoots_scenarii,model_uni_root_ArchiePert0_f1_noise5,enkf_Evensen2009_Sakov
