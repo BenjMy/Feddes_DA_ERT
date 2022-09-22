@@ -1,0 +1,12 @@
+name: FeddesDAERT
+channels:
+- conda-forge
+- default
+dependencies:
+- python=3.9
+- git
+- pip
+- pip:
+  - numpy
+  - resipy
+
