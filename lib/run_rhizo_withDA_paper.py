@@ -49,7 +49,8 @@ if __name__ == '__main__':
     
     """We initiate a CATHY object; if the the CATHY src files are not included within the 'path2prj', they are automatically fetched from the gitbucket (providing the notebook is initiate locally with an internet connection)"""
     
-    path2prj ='rhizo_models_paper'    
+    path2_refmodels ='../data/rhizo_models_paper/'    
+    path2prj ='../data/'    
     
     scenarii = load_scenario(study=args.study)
     
@@ -64,7 +65,7 @@ if __name__ == '__main__':
     #%% load solution parameters
     
     import pickle
-    with open(os.path.join(path2prj, 
+    with open(os.path.join(path2_refmodels, 
                            scenarii[prj_name]['ref_scenario'], 
                            scenarii[prj_name]['ref_scenario'] + '.pkl'), 'rb') as f:
         solution_parm = pickle.load(f)
@@ -78,14 +79,16 @@ if __name__ == '__main__':
     nb_of_days = solution_parm['nb_of_days']
     """We initiate a CATHY object; if the the CATHY src files are not included within the 'path2prj', they are automatically fetched from the gitbucket (If the notebook is initiate locally with an internet connection)"""
     
-    # path2prj ='mary_rhizo_withDA'
     times = list(np.arange(0,solution_parm['nb_of_days']*86400,solution_parm['delta_t']))
     simu_time_max = times[-1]+1
     
     #%% ERT settings
     
-    pathERT =  solution_parm['pathERT_results'] # '/home/ben/Documents/CATHY/pyCATHY/ERT_fwd_DA_sol_rhizo/'
-    path_inputs_rhizo = '/home/ben/Documents/CATHY/pyCATHY/inputs_rhizo/'
+    # pathERT =  solution_parm['pathERT_results'] # '/home/ben/Documents/CATHY/pyCATHY/ERT_fwd_DA_sol_rhizo/'
+    pathERT =  '../data/rhizo_models_paper/ERT_fwd_sol_rhizo/' # '/home/ben/Documents/CATHY/pyCATHY/ERT_fwd_DA_sol_rhizo/'
+    solution_parm['pathERT_results'] = pathERT
+    
+    path_inputs_rhizo = '../inputs_rhizo/'
     prjERT = scenarii[prj_name]['ref_scenario']
     
     meshERT = path_inputs_rhizo + 'mesh/BaseRhizo.vtk'
@@ -124,6 +127,10 @@ if __name__ == '__main__':
     #%%
     import pandas as pd
     import re
+    from datetime import datetime
+
+    now = datetime.now()
+
     log_simu_done = pd.read_csv('log_simu_done.csv')
     
     
@@ -143,6 +150,7 @@ if __name__ == '__main__':
         idsimu = max(log_simu_done['id']) + 1
         
     d['id']= idsimu
+    d['datetime']= now
     d['simu_name']= prj_name
     d['nens']= args.nens
     if 'ArchiePert' in scenarii[list(scenarii)[Snb]]['ref_scenario']:
@@ -180,7 +188,6 @@ if __name__ == '__main__':
         
         
     #%%
-    path2prj ='rhizo_withDA_paper'
     simu_DA = DA(dirName=path2prj, 
                 prj_name=prj_name,
                 notebook=False) #
@@ -282,6 +289,8 @@ if __name__ == '__main__':
     
     #%% Run assimilation cycle
     
+    # print(os.getcwd())
+    # os.chdir(simu_DA.workdir)
     simu_DA.run_DA_sequential(
                               DTMIN=1e2,DELTAT=1e2,
                               parallel=parallel,    

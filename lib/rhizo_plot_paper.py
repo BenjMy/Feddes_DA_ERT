@@ -40,7 +40,7 @@ def get_cmd():
     # parser.add_argument('sc', type=int, help='scenario nb')
     #  #Feddes_irr, ref_scenario_irr_het_soil_f5, hetsoil_irr, Archie, Feddes_RWU
     # -------------------------------------------------------------------------------------------------------
-    parser.add_argument('-idSimu','--idSimu', type=int, help='simu to plot', required=False, default=1)
+    parser.add_argument('-idSimu','--idSimu', type=int, help='simu to plot', required=False, default=0)
     args = parser.parse_args()
 
     return(args)
@@ -52,7 +52,9 @@ if __name__ == '__main__':
     
     # read log table 
     # ----------------------------------------
-    path_2_sol = '/home/ben/Documents/CATHY/pyCATHY/rhizo_models_paper/'
+    path_2_sol = '../data/rhizo_models_paper/'
+    path2prj ='../data/'    
+
     log_simu = pd.read_csv('log_simu_done.csv')
     
     
@@ -78,7 +80,7 @@ if __name__ == '__main__':
 
     # create a CATHY object
     # --------------------------------------------------
-    simu = CATHY(dirName='rhizo_withDA_paper', 
+    simu = CATHY(dirName=path2prj, 
                  prj_name=prj_name, 
                  notebook=False
                  )
@@ -86,7 +88,14 @@ if __name__ == '__main__':
     
     # Load results of the DA saved in a pickle file
     # --------------------------------------------------
-    results = simu.load_pickle_backup()
+    try:
+        results = simu.load_pickle_backup()
+    except:
+        log_simu['full_run'].iloc[id2plot-1] = False
+        log_simu.to_csv('log_simu_done.csv',index=False)
+        raise ValueError('can''t import pkl simu file')
+
+
 
     
     # Read state values, atmbc and grid for the solution
@@ -126,10 +135,9 @@ if __name__ == '__main__':
     #%%  fill out the log csv
     # --------------------------------------------------
 
-    if len(np.unique(results['df_DA']['time'])) -1 == len(df_atmbc['time']):
+    if len(np.unique(results['df_DA']['time'])) == len(df_atmbc['time']):
         log_simu['full_run'].iloc[id2plot-1] = True
     # len((err.xs(len(df_atmbc['time']),0)['rejected']==1))/len(np.unique(results['df_DA']['Ensemble_nb']))
-    log_simu.to_csv('log_simu_done',index=False)
     
     #%%  Parameters dynamic
     # --------------------------------------------------
@@ -248,6 +256,7 @@ if __name__ == '__main__':
     # --------------------------------------------------
     
     DA_RMS(results['df_performance'],'ERT')
+    log_simu['RMS_final'].iloc[id2plot-1] = results['df_performance']['RMSE_avg'].iloc[-1]    
     plt.savefig('performance.png', dpi=300)
 
     #%% Hydrological model results
@@ -337,6 +346,10 @@ if __name__ == '__main__':
     # ax.annotate(ant_str[:],xy=[min(np.hstack(df_sw_sol)),min(ER_converted_ti_sol)])
     # ax.legend()
                 
+    #%% save log file with new attributes
+    
+    log_simu.to_csv('../../lib/log_simu_done.csv',index=False)
+
     #%%
     from rich.pretty import pprint
     # import dataframe_image as dfi
@@ -346,6 +359,20 @@ if __name__ == '__main__':
     # print(tabulate(log_simu.iloc[id2plot].transpose(), headers = 'keys', tablefmt = 'psql'))
 
     pprint(log_simu.iloc[id2plot-1])
+
+    # from pandas.plotting import table 
+    
+    # dc = log_simu.iloc[id2plot-1]
+    
+    # dcsummary = pd.DataFrame([dc.RMS_final, dc.nens])
+
+    # plt.table(cellText=dcsummary.values,
+    #           rowLabels=dcsummary.index,
+    #           cellLoc = 'center', rowLoc = 'center',
+    #           loc='top')
+
+    # fig, ax = plt.subplots()
+    # table(ax,log_simu.iloc[id2plot-1])
 
     #%%  Sensitivity analysis 
 

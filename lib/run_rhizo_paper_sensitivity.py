@@ -1,199 +1,288 @@
-# %%capture
-# !pip install numpy GitPython pyvistaqt itkwidgets 
-import os
-import numpy as np
+"""
+Sensitivity analysis
+=====================
 
-# import pygimli as pg
-
-from pyCATHY import cathy_tools 
-# 
-from pyCATHY.plotters import cathy_plots as cplt 
-from pyCATHY.importers import cathy_inputs as  in_CT
-from pyCATHY import cathy_utils as utils
-
-from pyCATHY import meshtools as mt 
-
-# from pyCATHY import cathy_utils
-# from pyCATHY import rhizo_tools
-from pyCATHY.rhizo_tools import atmbc_PRD_synth, CATHY_2_Resipy, update_rhizo_inputs_from_solution
-from pyCATHY import rhizo_tools
-from pyCATHY import sensitivity as sens_CT
-# 
-from pyCATHY.DA import cathy_DA
-cathyDA = cathy_DA.DA()
-
-import pyvista as pv
-
-# https://gitlab.kitware.com/paraview/paraview/-/issues/20019
+Rhizotron and Feddes parameters
+"""
+from pyCATHY.cathy_tools import subprocess_run_multi
+from pyCATHY.importers import cathy_outputs as out_CT
+from pyCATHY.DA import perturbate
+from pyCATHY.DA.cathy_DA import perturbate_parm, dictObs_2pd
 
 
-# RMSE is average differences over the observations
-# RMSE_ERT (mean of all observations=all ert mesh nodes), RMSE_SWC, need to differentiate between observations
-import argparse
 from rhizo_scenarii.DA_scenarii_paper import load_scenario 
 
+from SALib.sample import morris as ms
+from SALib.analyze import morris as ma
+from SALib.plotting import morris as mp
 
-def get_cmd():
-    parser = argparse.ArgumentParser(description='Process')
-    # parser.add_argument('sc', type=int, help='scenario nb')
-    #  #Feddes_irr, ref_scenario_irr_het_soil_f5, hetsoil_irr, Archie, Feddes_RWU
-    # -------------------------------------------------------------------------------------------------------
-    parser.add_argument('-study','--study', type=str, help='study selection', required=False, default='het_roots')
-    parser.add_argument('-sc','--sc', help='scenario nb', required=False, default=2)
-    parser.add_argument('-nens','--nens', type=int, help='nb of ensemble', required=False, default=3)
-    parser.add_argument('-openLoop','--openLoop', type=int, help='openLoop',default=0)
-    parser.add_argument('-freq','--freq', type=int, help='freq',default=1)
-    # parser.add_argument('-DAtype',type=str, help='type of DA',default='enkf_analysis_inflation') #enkf_Evensen2009_Sakov
-    parser.add_argument('-DAtype',type=str, help='type of DA',default='enkf_Evensen2009_Sakov')
-    parser.add_argument('-damping',type=float, help='damping factor',default=1)
-    parser.add_argument('-dataErr',type=float, help='error data',default=0.05)
-    parser.add_argument('-parallel',type=int, help='parallel computing',default=1)
-    # parser.add_argument('-DAtype',type=str, help='Type of DA',default='enkf_analysis_inflation')
-    # parser.add_argument('-DAtype',type=str, help='Type of DA',default='pf')
+import numpy as np
+import shutil
+import os
+import multiprocessing
+
+import pandas as pd
+import matplotlib.pyplot as plt
+
+from pathlib import Path
 
 
-    args = parser.parse_args()
-
-    return(args)
-
-
-if __name__ == '__main__':
-    
-    args = get_cmd()
+from prepare_rhizo_plot_paper import unpickle_sol
+from pyCATHY.cathy_tools import CATHY
 
 
-    #%% Scenario description
-    
-    """We initiate a CATHY object; if the the CATHY src files are not included within the 'path2prj', they are automatically fetched from the gitbucket (providing the notebook is initiate locally with an internet connection)"""
-    
-    path2prj ='rhizo_models_paper'    
-    
-    scenarii = load_scenario(study=args.study)
-    
-    Snb = int(args.sc) # 3 # -1
-    NENS = int(args.nens) #128 128*2
-    open_loop_run = bool(args.openLoop)
-    parallel = bool(args.parallel)
-    DA_type = args.DAtype
-    prj_name = list(scenarii)[Snb] 
-    
+#%% Get results from reference model hydrological modelling
+id_model = 1
+id_scenario = 0
 
-    #%% load solution parameters
+# read log table 
+# ----------------------------------------
+path_2_sol = '../data/rhizo_models_paper/'
+path2prj ='../data/sensitivity'    
+log_simu = pd.read_csv('log_simu_done.csv')
+
+# infer project name and reference modeling solution
+# --------------------------------------------------
+prj_name_sol = log_simu['ref_scenario'][id_model]
     
-    import pickle
-    with open(os.path.join(path2prj, 
-                           scenarii[prj_name]['ref_scenario'], 
-                           scenarii[prj_name]['ref_scenario'] + '.pkl'), 'rb') as f:
-        solution_parm = pickle.load(f)
-    print(solution_parm)
-    
-    #%% Update input files
-    pmin = solution_parm['pmin']
-    
-    # os.getcwd()
-    nb_of_days = solution_parm['nb_of_days']
-    """We initiate a CATHY object; if the the CATHY src files are not included within the 'path2prj', they are automatically fetched from the gitbucket (If the notebook is initiate locally with an internet connection)"""
-    
-    # path2prj ='mary_rhizo_withDA'
-    times = list(np.arange(0,solution_parm['nb_of_days']*86400,solution_parm['delta_t']))
-    simu_time_max = times[-1]+1
-    
-    #%% ERT settings
-    
-    pathERT =  solution_parm['pathERT_results'] # '/home/ben/Documents/CATHY/pyCATHY/ERT_fwd_DA_sol_rhizo/'
-    path_inputs_rhizo = '/home/ben/Documents/CATHY/pyCATHY/inputs_rhizo/'
-    prjERT = scenarii[prj_name]['ref_scenario']
-    
-    meshERT = path_inputs_rhizo + 'mesh/BaseRhizo.vtk'
-    sequenceERT = path_inputs_rhizo +  'sequences/SequenceERT_Rhizo_71Elecs.shm'
-    data_format = 'pygimli'
-    elecs= np.genfromtxt(path_inputs_rhizo + 'mesh/elecsXYZ.csv', delimiter=",",skip_header=1)
-    
-    
-    resample = np.arange(0,len(times),args.freq)   
-    time_sampled = [times[i] for i in resample]
+# infer ref solution simulation parameters
+# --------------------------------------------------
+solution_parm = unpickle_sol(path_2_sol,
+                             prj_name_sol
+                             )
+
+# create a CATHY object
+# --------------------------------------------------
+simu_sens = CATHY(dirName=path2prj, 
+             prj_name=prj_name_sol, 
+             notebook=False
+             )
+
+# fetch the simu files
+# --------------------------------------------------
+
+shutil.copytree(os.path.join(path_2_sol, prj_name_sol),
+                os.path.join(path2prj,prj_name_sol),
+                dirs_exist_ok=True,
+                )
 
 
-    
-    #%% Create new project dir to save DA results
-    
-    
-    prj_name = (list(scenarii)[Snb] +
-              '_F' + str(args.freq) +
-              '_OL' + str(args.openLoop) +
-              '_NENS' + str(args.nens) +
-              '_DAtyp' + args.DAtype + 
-              '_alpha' + str(args.damping) +
-              '_DataErr' + str(args.dataErr) 
-              )
-    
-    if 'inflation' in args.DAtype:
-        prj_name += '_alpha' + str(args.damping)
-    
-   
-    path2prj ='rhizo_withDA_paper'
-    simu_DA = cathy_tools.CATHY(dirName=path2prj, 
-                                prj_name=prj_name,
-                                notebook=False) #
-    
-    #%% read ERT data observation
-    
-    ERT    = {
-                'data_type': '$ERT$', # units
-                'units': '$\Ohm$', # units transfer_resistances
-                'forward_mesh_vtk_file': meshERT, # units transfer_resistances
-                'sequenceERT': sequenceERT, # units transfer_resistances
-                'instrument': 'Syscal', # units transfer_resistances
-                'data_format': data_format, # units transfer_resistances
-                  }
-        
-    for i, tt in enumerate(time_sampled):
-        
-        try:
-            # csv file observation generated by resipy
-            filename = os.path.join(pathERT, prjERT, 'ER_predicted_sol_t' + str(i) + '.csv')
+for path in Path('../data/sensitivity/').rglob('*.vtk'):
+    os.remove(path)  
+
                 
-            # need to call read_real_data as many times as variable to perturbate
-            # return a dict merging all variable perturbate to parse into prepare_DA
-            data_measure = simu_DA.read_observations(filename=filename, 
-                                                    data_type = 'ERT', 
-                                                    data_err = args.dataErr, # instrumental error
-                                                    show=True,
-                                                    tA=tt,
-                                                    obs_cov_type='data_err', #data_err
-                                                    elecs=elecs,
-                                                    meta=ERT) # data_err  reciprocal_err
-        except:
-            pass
-        # use reciprocal errors to compute the covariance matrice
-        # on diagonal --> 1/abs(dict_obs['data']['recipError']
-        # len(data_measure)
+# Read state values, atmbc and grid for the solution
+# --------------------------------------------------
+df_psi_sol = out_CT.read_psi(path_2_sol + prj_name_sol + '/output/psi')
+df_sw_sol = out_CT.read_sw(path_2_sol + prj_name_sol + '/output/sw')
+# df_atmbc,_,_= in_CT.read_atmbc(os.path.join(simu.workdir,
+#                              simu.project_name,
+#                              'DA_Ensemble/cathy_origin/input/atmbc'))
+# grid3d=in_CT.read_grid3d(os.path.join(simu.workdir,
+#                              simu.project_name)  
+#                          )
+len(df_psi_sol)
+obs_data = np.hstack(df_sw_sol)
+
+#%% The Morris Problem
+# number of variables, their names, plausible range and if you want to group or not the variable
+listUpdateParm = log_simu['listUpdateParm'][id_model]
+names = listUpdateParm.split()[2:]
 
 
-    #%% sens_CT
+scenarii = load_scenario(study=log_simu['study'][id_model])
+sc_name = [ele for ele in scenarii.keys() if(ele in log_simu['simu_name'][id_model])]
+scenario = scenarii[sc_name[0]]
+
+# for pp in scenario['per_name']:
+#     if pp=='ic':
+#         pass
+#     else:
+
+simu_sens.dem_parameters = solution_parm['dem_parameters']
+simu_sens.parm = solution_parm['parm']
+# simu_sens.update_parm(**solution_parm['parm'])
+# solution_parm['soil']
+# simu_sens.update_soil()
+simu_sens.soil = solution_parm['soil']
+
+# simu_sens.soil['PCREF'] = solution_parm['PCREF']
+# simu_sens.soil['ZROOT'] = solution_parm['ZROOT']
+
+# simu_sens.read_inputs('soil')
+list_pert = perturbate.perturbate(simu_sens, scenario, log_simu['nens'][id_model])
+
+
+var_per_dict_stacked = {}
+for dp in list_pert:
     
-    sens_CT.define_Morris()
+    np.random.seed(1)
     
-    samples = sens_CT.samples_generation(number_of_trajectories=24,num_levels=4)
-    
-    sens_CT.run_sensitivity_analysis(prj_name)
-    
-    simu_DA = update_rhizo_inputs_from_solution(simu_DA, 
-                                                nb_of_days=nb_of_days,
-                                                solution = solution_parm,
-                                                tobs=time_sampled) # ZROOT = 0.2
-    sens_CT.fit
-    
-    
-    
-    
-    #%% perturbated variable 
+    # need to call perturbate_var as many times as variable to perturbate
+    # return a dict merging all variable perturbate to parse into prepare_DA
+    var_per_dict_stacked = perturbate_parm(
+                                var_per_dict_stacked,
+                                parm=dp, 
+                                type_parm = dp['type_parm'], # can also be VAN GENUCHTEN PARAMETERS
+                                mean =  dp['mean'],
+                                sd =  dp['sd'],
+                                sampling_type =  dp['sampling_type'],
+                                ensemble_size =  dp['ensemble_size'], # size of the ensemble
+                                per_type= dp['per_type'],
+                                savefig= os.path.join(path2prj, prj_name_sol,
+                                                      prj_name_sol + dp['savefig'])
+                                )
+
+bounds = []
+for pp in var_per_dict_stacked.keys():
+    minb = min(var_per_dict_stacked[pp]['ini_perturbation'])
+    maxb = max(var_per_dict_stacked[pp]['ini_perturbation'])
+    bounds.append([minb,maxb])
     
 
-    parm_per = rhizo_tools.perturbate_rhizo(cathyDA,simu_DA,
-                                            scenarii[list(scenarii)[Snb]],
-                                            prj_name=prj_name,
-                                            NENS=args.nens)
+morris_problem = {
+    'num_vars': len(scenario['per_name']),
+    'names': list(var_per_dict_stacked.keys()),
+    # Plausible ranges over which we'll move the variables
+    'bounds': bounds,
+    # I don't want to group any of these variables together
+    'groups': None
+    }
+
+#%% Sampling and plot
+# simu_sens.soil
+
+number_of_trajectories = 24
+sample = ms.sample(morris_problem, number_of_trajectories, num_levels=4)
+# sample = saltelli.sample(morris_problem, number_of_trajectories, num_levels=4)
+# sample = saltelli.sample(problem, 1024)
+df_sample = pd.DataFrame(sample, columns=morris_problem['names'])
+df_sample.index.name = 'sample'
+# for p in morris_problem['names']:
+#     df_sample['dev_' + p] =  1e2*(df_sample[p] - simu_sens.soil[p] )/simu_sens.soil[p] 
+fig, ax = plt.subplots()
+mp.sample_histograms(fig,sample,morris_problem)
+
+#%% creating subfolder for all the trajectories
+
+pathexe_list = []
+simu_ensemble = np.zeros((len(obs_data),len(sample)))
+for ii in range(0, len(sample)):
+    path_exe = os.path.join(simu_sens.workdir, prj_name_sol + '_sensitivity',
+                                      'sample' + str(ii+1)
+                                      )
+    pathexe_list.append(path_exe)
+    if os.path.exists(os.path.join(simu_sens.workdir, prj_name_sol + '_sensitivity',
+                                      'sample' + str(ii+1))):
+        continue
+    else:
+        shutil.copytree(os.path.join(simu_sens.workdir, prj_name_sol),
+                        os.path.join(simu_sens.workdir,prj_name_sol + '_sensitivity',
+                                          'sample' + str(ii+1)))
+#%% mapping soil physical properties versus trajectory
+
+# simu_sens.dem_parameters = solution_parm['dem_parameters']
+# simu_sens.parm = solution_parm['parm']
+
+SoilPhysProp =  solution_parm['SoilPhysProp']
+Feddes_map =  {
+                    # Feddes parameters default values
+                    "PCANA": solution_parm['PCANA'],
+                    "PCWLT": solution_parm['PCWLT'],
+                    "PZ": solution_parm['PZ'],
+                    "OMGC": solution_parm['OMGC'],
+                    "ZROOT":np.nan,
+                    "PCREF":np.nan,                   
+                }
+
+
+    
+for ii in range(0, len(sample)):
+    for j, n in enumerate(morris_problem['names']):            
+        n_nonum = ''.join([i for i in n if not i.isdigit()])
+        
+        if n_nonum in Feddes_map.keys():
+            Feddes_map[n_nonum] = [sample[ii,j]]
+
+        elif n=='ic':
+            ic_pressure_head = sample[ii,j]
+            
+            
+    simu_sens.update_ic(
+                        INDP=solution_parm['INDP'],
+                        IPOND=solution_parm['IPOND'],
+                        WTPOSITION=solution_parm['WTPOSITION'],
+                        pressure_head_ini=ic_pressure_head,
+                        path=pathexe_list[ii] + '/input/'
+                        )
+
+    # print(Feddes_map)
+    print(ii)
+    simu_sens.update_soil(SPP_map=SoilPhysProp, 
+                          FP_map=Feddes_map,
+                          path=pathexe_list[ii] + '/input/'
+                          )
     
     
+
+
+#%% running all the trajectories
+
+with multiprocessing.Pool(processes=multiprocessing.cpu_count()) as pool:
+    result = pool.map(subprocess_run_multi, pathexe_list)
     
+#%% read results and stack into a matrice
+
+simu_ensemble = np.zeros((len(obs_data),len(sample)))
+for ii in range(0, len(sample)):
+    dpsi = simu_sens.read_outputs('psi', path=pathexe_list[ii] + '/output/')
+    dsw = simu_sens.read_outputs('sw', path=pathexe_list[ii]  + '/output/')
+    simu_ensemble[:,ii] = np.hstack(dsw)
+
+
+#%% Define an objective function: here I use the error weighted rmse
+
+def err_weighted_rmse(sim,obs,noise):
+    y = np.divide(sim-obs,noise)   # weighted data misfit
+    y = np.sqrt(np.inner(y,y))
+    return y
+
+#%% Compute the weighted data misfit y
+rmse = np.zeros((1,len(sample)))
+for ii in range(0, len(sample)):
+    rmse[0,ii] = err_weighted_rmse(simu_ensemble[:,ii],obs_data,0.025*obs_data)    # assume 2.5% noise in the data
+
+#%%
+Si = ma.analyze(morris_problem, sample, rmse, print_to_console=True)
+
+print("{:20s} {:>7s} {:>7s} {:>7s}".format("Name", "mean(EE)", "mean(|EE|)", "std(EE)"))
+for name, s1, st, mean in zip(morris_problem['names'],
+                              Si['mu'],
+                              Si['mu_star'],
+                              Si['sigma']):
+    print("{:20s} {:=7.3f} {:=7.3f} {:=7.3f}".format(name, s1, st, mean))
+
+# total_Si, first_Si, second_Si = Si.to_df()
+#%% Plot covariance
+
+fig, ax = plt.subplots()
+mp.covariance_plot(ax,Si)
+
+#%% Plot Distribution of Elementary effects
+# The higher mean |EE|, the more important factor
+# line within the dashed envelope means nonlinear or interaction effects dominant
+
+fig, ax = plt.subplots()
+ax.scatter(Si['mu_star'],Si['sigma'])
+#ax.plot(Si['mu_star'],2*Si['sigma']/np.sqrt(number_of_trajectories),'--',alpha=0.5)
+#ax.plot(np.array([0,Si['mu_star'][0]]),2*np.array([0,Si['sigma'][0]/np.sqrt(number_of_trajectories)]),'--',alpha=0.5)
+
+plt.title('Distribution of Elementary effects')
+plt.xlabel('mean(|EE|)')
+plt.ylabel('std($EE$)')
+for i, txt in enumerate(Si['names']):
+    ax.annotate(txt, (Si['mu_star'][i], Si['sigma'][i]))
+
+
+
+
