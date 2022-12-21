@@ -13,6 +13,11 @@ from pyCATHY.DA.cathy_DA import perturbate_parm, dictObs_2pd
 from rhizo_scenarii.DA_scenarii_paper import load_scenario 
 
 from SALib.sample import morris as ms
+from SALib.sample import saltelli
+from SALib.analyze import sobol
+from SALib.test_functions import Ishigami
+
+
 from SALib.analyze import morris as ma
 from SALib.plotting import morris as mp
 
@@ -32,7 +37,7 @@ from pyCATHY.cathy_tools import CATHY
 
 
 #%% Get results from reference model hydrological modelling
-id_model = 1
+id_model = 0
 id_scenario = 0
 
 # read log table 
@@ -85,6 +90,11 @@ len(df_psi_sol)
 obs_data = np.hstack(df_sw_sol)
 
 #%% The Morris Problem
+# https://hkex.gitlab.io/resipy/auto_examples/nb_Morris.html
+# Method of Morris, including groups and optimal trajectories (Morris 1991, Campolongo et al. 2007)
+# https://www.sciencedirect.com/science/article/pii/S1364815206002805
+# https://github.com/SALib/SATut
+
 # number of variables, their names, plausible range and if you want to group or not the variable
 listUpdateParm = log_simu['listUpdateParm'][id_model]
 names = listUpdateParm.split()[2:]
@@ -134,11 +144,16 @@ for dp in list_pert:
                                 )
 
 bounds = []
+mean_std = []
 for pp in var_per_dict_stacked.keys():
     minb = min(var_per_dict_stacked[pp]['ini_perturbation'])
     maxb = max(var_per_dict_stacked[pp]['ini_perturbation'])
     bounds.append([minb,maxb])
-    
+    mean_std.append([
+                    var_per_dict_stacked[pp]['mean'],
+                    var_per_dict_stacked[pp]['sd']
+                    ]
+                    )
 
 morris_problem = {
     'num_vars': len(scenario['per_name']),
@@ -146,13 +161,30 @@ morris_problem = {
     # Plausible ranges over which we'll move the variables
     'bounds': bounds,
     # I don't want to group any of these variables together
-    'groups': None
+    'groups': None,
+    # 'dists': ['norm', 'norm', 'norm'] # https://salib.readthedocs.io/en/latest/advanced.html
     }
+
+
+#%%
+# problem_normaldist = {
+#     'num_vars': len(scenario['per_name']),
+#     'names': list(var_per_dict_stacked.keys()),
+#     # Plausible ranges over which we'll move the variables
+#     'bounds': mean_std,
+#     # I don't want to group any of these variables together
+#     'groups': None,
+#     'dists': ['norm', 'norm', 'norm'] # https://salib.readthedocs.io/en/latest/advanced.html
+#     }
+
+# param_values = saltelli.sample(morris_problem, 1024)
+# Y = Ishigami.evaluate(param_values)
+# Si = sobol.analyze(morris_problem, Y, print_to_console=True)
 
 #%% Sampling and plot
 # simu_sens.soil
 
-number_of_trajectories = 24
+number_of_trajectories = 100
 sample = ms.sample(morris_problem, number_of_trajectories, num_levels=4)
 # sample = saltelli.sample(morris_problem, number_of_trajectories, num_levels=4)
 # sample = saltelli.sample(problem, 1024)
