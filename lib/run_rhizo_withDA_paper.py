@@ -1,3 +1,7 @@
+'''
+Run a Data Assimilated simulation of a rhizotron synthetic experiment. 
+Assimilation of synthetic ERT data.
+'''
 import os
 import numpy as np
 import rhizo_tools
@@ -6,6 +10,10 @@ from pyCATHY.DA import perturbate
 from pyCATHY.DA.cathy_DA import perturbate_parm, dictObs_2pd
 from pyCATHY.DA.observations import read_observations, prepare_observations, make_data_cov
 
+import pandas as pd
+import re
+from datetime import datetime
+    
 #%%
 # https://gitlab.kitware.com/paraview/paraview/-/issues/20019
 
@@ -21,9 +29,9 @@ def get_cmd():
     # parser.add_argument('sc', type=int, help='scenario nb')
     #  #Feddes_irr, ref_scenario_irr_het_soil_f5, hetsoil_irr, Archie, Feddes_RWU
     # -------------------------------------------------------------------------------------------------------
-    parser.add_argument('-study','--study', type=str, help='study selection', required=False, default='test')
+    parser.add_argument('-study','--study', type=str, help='study selection', required=False, default='noise') # test
     parser.add_argument('-sc','--sc', help='scenario nb', required=False, default=0)
-    parser.add_argument('-nens','--nens', type=int, help='nb of ensemble', required=False, default=4)
+    parser.add_argument('-nens','--nens', type=int, help='nb of ensemble', required=False, default=3)
     parser.add_argument('-openLoop','--openLoop', type=int, help='openLoop',default=0)
     parser.add_argument('-freq','--freq', type=int, help='freq',default=1)
     # parser.add_argument('-DAtype',type=str, help='type of DA',default='enkf_analysis_inflation') #enkf_Evensen2009_Sakov
@@ -69,7 +77,7 @@ if __name__ == '__main__':
                            scenarii[prj_name]['ref_scenario'], 
                            scenarii[prj_name]['ref_scenario'] + '.pkl'), 'rb') as f:
         solution_parm = pickle.load(f)
-    print(solution_parm)
+    # print(solution_parm)
     
 
     #%% Update input files
@@ -125,9 +133,7 @@ if __name__ == '__main__':
         prj_name += '_alpha' + str(args.damping)
     
     #%%
-    import pandas as pd
-    import re
-    from datetime import datetime
+
 
     now = datetime.now()
 
@@ -137,19 +143,15 @@ if __name__ == '__main__':
     # find last id
     new_simu = pd.DataFrame()
     d = {}
-    id_exist = []
     # check if name already existing
     if (log_simu_done['simu_name'].eq(prj_name)).any():
         bool_exist = (log_simu_done['simu_name'].eq(prj_name))
         print('already existing overwrite')
-        id_exist = [i for i, x in enumerate(bool_exist) if x]
-        idsimu = id_exist
-        if len(idsimu)>1:
-            raise ValueError('impossible')
+        idsimu = [i for i, x in enumerate(bool_exist) if x][0]
     else:
-        idsimu = max(log_simu_done['id']) + 1
+        idsimu = len(log_simu_done['id']) + 1
         
-    d['id']= idsimu
+    # d['id']= idsimu
     d['datetime']= now
     d['simu_name']= prj_name
     d['nens']= args.nens
@@ -164,7 +166,6 @@ if __name__ == '__main__':
     else:
         d['sol_noise_level']= 0.05
         
-    d['simu_name']= prj_name
     output_keys = ['%rejected','full_run']
     for o in output_keys:
         d[o] = np.NaN
@@ -179,10 +180,35 @@ if __name__ == '__main__':
                 d[c] = scenarii[list(scenarii)[Snb]][c]
                 
     new_simu = pd.DataFrame(d,index=[idsimu])
-    if len(id_exist)>0:
-        log_simu_done.iloc[id_exist]=new_simu
+    
+    cols2check = ['simu_name',
+                  'nens',
+                  'ArchiePert',
+                  'sol_noise_level',
+                  'listUpdateParm',
+                  'damping',
+                  'freq',
+                  'ref_scenario',
+                  'DAtype',
+                  ]
+                  
+
+    new_simu[cols2check].dtypes
+    log_simu_done[cols2check].dtypes
+        
+    log_simu_done[cols2check].equals(new_simu[cols2check])
+
+    test_exist = 0
+    for r in range(len(log_simu_done)):
+        test_exist += (log_simu_done[cols2check].iloc[r] == new_simu[cols2check]).all(axis=1).sum()
+        
+    if test_exist>0:
+        log_simu_done['datetime'] = now
     else:
-        log_simu_done = log_simu_done.append(new_simu)
+        new_simu['id']= len(log_simu_done) + 1 
+        # log_simu_done = log_simu_done.append(new_simu)
+        log_simu_done = pd.concat([log_simu_done, new_simu], ignore_index=True)
+
 
     log_simu_done.to_csv('log_simu_done.csv', index=False)
         
@@ -240,9 +266,21 @@ if __name__ == '__main__':
     simu_DA = rhizo_tools.update_rhizo_inputs_from_solution(simu_DA, 
                                                             nb_of_days=nb_of_days,
                                                             solution = solution_parm,
-                                                            tobs=time_sampled) # ZROOT = 0.2
+                                                            tobs=time_sampled
+                                                            ) 
+    
 
-
+    simu_DA.dem_parameters
+    
+    #%%
+    
+    # simu_DA.update_ic(INDP=solution_parm['INDP'],
+    #                   IPOND=solution_parm['IPOND'],
+    #                   WTPOSITION=solution_parm['WTPOSITION'],
+    #                   pressure_head_ini=solution_parm['pressure_head_ini']
+    #                   )
+    
+    
     #%% perturbated variable 
     
 
@@ -272,7 +310,7 @@ if __name__ == '__main__':
 
     #%%
     
-    # TEMPORARY as alll models dnt have this attribeut
+    # TEMPORARY as all models dnt have this attribeut
     if not 'pert_sigma_Archie' in solution_parm.keys():
         solution_parm['pert_sigma_Archie'] = [0]
     if not 'rFluid_Archie' in solution_parm.keys():       
@@ -288,11 +326,12 @@ if __name__ == '__main__':
                             )
     
     #%% Run assimilation cycle
-    
+    # parallel = 0
     # print(os.getcwd())
     # os.chdir(simu_DA.workdir)
     simu_DA.run_DA_sequential(
-                              DTMIN=1e2,DELTAT=1e2,
+                              DTMIN=1e2,
+                              DELTAT=1e2,
                               parallel=parallel,    
                               dict_obs= data_measure,
                               list_assimilated_obs='all', # default
@@ -305,13 +344,13 @@ if __name__ == '__main__':
                               )
     
     
-    if idsimu == 0:
-        # Move to data pytest folder
-        # ---------------------------
-        import shutil
-        source = os.path.join(simu_DA.workdir,simu_DA.project_name)
-        destination = '/home/ben/Documents/GitHub/BenjMy/pycathy_wrapper/pyCATHY/tests/data/simu_test_DA/ERT_DA/'
-        dest = shutil.copytree(source, destination,  dirs_exist_ok=True) 
-        # ---------------------------
+    # if idsimu == 0:
+    #     # Move to data pytest folder
+    #     # ---------------------------
+    #     import shutil
+    #     source = os.path.join(simu_DA.workdir,simu_DA.project_name)
+    #     destination = '/home/ben/Documents/GitHub/BenjMy/pycathy_wrapper/pyCATHY/tests/data/simu_test_DA/ERT_DA/'
+    #     dest = shutil.copytree(source, destination,  dirs_exist_ok=True) 
+    #     # ---------------------------
 
 

@@ -179,13 +179,14 @@ def DA_plot_Archie(df_Archie,savefig=False,**kwargs):
     return ax    
 
 
-def DA_plot_parm_dynamic(parm = 'ks', 
+
+
+def DA_plot_parm_dynamic_hist(parm = 'ks', 
                          dict_parm_pert={}, 
                          list_assimilation_times = [],
                          parm_solution=None,
                          savefig=False, 
                          **kwargs):
-
 
     ini_distribution=True 
     if 'ini_distribution' in kwargs:
@@ -202,27 +203,42 @@ def DA_plot_parm_dynamic(parm = 'ks',
         plt.show()
     
     
-    if ax in kwargs:
-        ax = kwargs['ax']
-    else:
-        fig, ax = plt.subplots()
 
-    ax = pltCT.DA_plot_parm_dynamic_scatter(parm = parm, 
+def DA_plot_parm_dynamic(parm = 'ks', 
+                         dict_parm_pert={}, 
+                         list_assimilation_times = [],
+                         parm_solution=None,
+                         savefig=False, 
+                         **kwargs):
+    
+    
+    if 'ax' in kwargs:
+        ax = kwargs['ax']
+    # else:
+    # fig, ax = plt.subplots()
+
+    pltCT.DA_plot_parm_dynamic_scatter(parm = parm, 
                                              dict_parm_pert=dict_parm_pert, 
                                              list_assimilation_times = list_assimilation_times,
                                              savefig=False, 
-                                             ax = ax,
                                              **kwargs)
     
     if parm_solution is not None:
         ax.plot(np.arange(0,len(list_assimilation_times)),
                 np.ones(len(list_assimilation_times))*parm_solution,
-                color='r')
-    plt.xticks(np.arange(0,len(list_assimilation_times), 3.0))
+                color='g')
+    ax.set_xticks(np.arange(0,len(list_assimilation_times), 3))
 
    
     savename = 'showDA_parm_dynamic'
-    fig.savefig(savename +'.png', dpi=300)
+    
+    savepath = '.'
+    if 'savepath' in kwargs:
+        savepath = kwargs['savepath']
+    
+    # savefig = False
+    # if savefig:
+    #     fig.savefig(savepath + savename +'.png', dpi=300)
         
     # ax = pltCT.DA_plot_parm_dynamic_seaborn(parm = parm, 
     #                                          dict_parm_pert=dict_parm_pert, 

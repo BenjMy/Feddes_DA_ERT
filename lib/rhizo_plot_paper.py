@@ -40,7 +40,7 @@ def get_cmd():
     # parser.add_argument('sc', type=int, help='scenario nb')
     #  #Feddes_irr, ref_scenario_irr_het_soil_f5, hetsoil_irr, Archie, Feddes_RWU
     # -------------------------------------------------------------------------------------------------------
-    parser.add_argument('-idSimu','--idSimu', type=int, help='simu to plot', required=False, default=0)
+    parser.add_argument('-idSimu','--idSimu', type=int, help='simu to plot', required=False, default=2)
     args = parser.parse_args()
 
     return(args)
@@ -101,7 +101,7 @@ if __name__ == '__main__':
     # Read state values, atmbc and grid for the solution
     # --------------------------------------------------
     df_psi_sol = out_CT.read_psi(path_2_sol + prj_name_sol + '/output/psi')
-    df_sw_sol = out_CT.read_sw(path_2_sol + prj_name_sol + '/output/sw')
+    df_sw_sol, _ = out_CT.read_sw(path_2_sol + prj_name_sol + '/output/sw')
     df_atmbc,_,_= in_CT.read_atmbc(os.path.join(simu.workdir,
                                  simu.project_name,
                                  'DA_Ensemble/cathy_origin/input/atmbc'))
@@ -172,7 +172,9 @@ if __name__ == '__main__':
                                     list_assimilation_times = list(results['df_DA']['time'].unique()),
                                     parm_solution=parm_solution,
                                     savefig=True,
-                                    log=log
+                                    log=log,
+                                    savepath=os.path.join(simu.workdir,
+                                                                 simu.project_name)
                                     )
             except:
                 pass
@@ -354,7 +356,7 @@ if __name__ == '__main__':
     from rich.pretty import pprint
     # import dataframe_image as dfi
     # dfi.export(log_simu.iloc[id2plot], "table.png")
-    from tabulate import tabulate
+    # from tabulate import tabulate
 
     # print(tabulate(log_simu.iloc[id2plot].transpose(), headers = 'keys', tablefmt = 'psql'))
 

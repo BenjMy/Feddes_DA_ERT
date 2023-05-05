@@ -1,8 +1,16 @@
 # -*- coding: utf-8 -*-
 """
-Simulate reference scenario
+Simulate reference scenario, given SPP parameters
+3 days hydrogeological simulation within a rhizotron type medium.
+Saturation water are transform to ER using Archie, and ER are used as initial values model for
+the forward modelling of ERapp. 
+The ERapp are used in the DA process (in another code) to show how ERT can help to infer Feddes parameters
 Outputs: ER data (observations) for the true values of Feddes parameters
 """
+
+# import pygimli as pg 
+import pygimli as pg
+
 
 import os
 import numpy as np
@@ -58,7 +66,7 @@ ELSTOR2 = ELSTOR # only for heteregeneous soil
 pert_sigma_Archie = 0 #0.45
 
 # Frequency (every hour)
-freq = 1
+freq = 6
 nb_of_days = 3
 
 # ERT fwd modelling noise level
@@ -143,39 +151,67 @@ simu = cathy_tools.CATHY(dirName=path2prj, prj_name=name, notebook=False) #
 
 #%% Build the DEM
 # -----------------------------------------------------------------------------
-dem_synth=np.ones([9,10])*1e-3
+# xnb = 19 # 9
+# ynb = 20  # 10
+# dx = 0.05/2 # 0.05
+
+# xnb = 21 # 9
+# ynb = 10  # 10
+# dx = 0.05/2 # 0.05
+# dz = 0.025 # 0.05
+
+
+ynb = 9 # 9
+xnb = 10  # 10
+dx = 0.05 # 0.05
+# dz = 0.025 # 0.05
+
+dem_synth=np.ones([xnb,ynb])*1e-3
 dem_synth[-1,-1]=0.99e-3
-zb = np.arange(0,0.5+0.1,0.05)
+# zb = np.arange(0,0.5,dz)
+
+zb = np.linspace(0,0.5,16)
+
+
 nstr=len(zb)-1
 zr=list((np.ones(len(zb)))/(nstr))
 
-simu.update_prepo_inputs(delta_x=0.05,delta_y=0.003, DEM=dem_synth,
-                          N=np.shape(dem_synth)[1],
-                          M=np.shape(dem_synth)[0],
-                          N_celle=np.shape(dem_synth)[0]*np.shape(dem_synth)[1],
-                          nstr=nstr, zratio=zr,  base=max(zb),dr=0.05,
-                          show=True)
+# simu.update_dem_parameters()
+simu.update_prepo_inputs(delta_x=dx,
+                         delta_y=0.003, 
+                         DEM=dem_synth,
+                         # N=np.shape(dem_synth)[0],
+                         # M=np.shape(dem_synth)[1],
+                         # N_celle=np.shape(dem_synth)[0]*np.shape(dem_synth)[1],
+                         nstr=nstr, zratio=zr,  base=max(zb),
+                         dr=dx,
+                         show=True
+                         )
 
 sc['dem_parameters'] = simu.dem_parameters
+
 
 #%% Run preprocessor and build the 3d grid
 # -----------------------------------------------------------------------------
 simu.run_preprocessor(verbose=True,KeepOutlet=True) #,show=True)
 # Build the grid 3d with arbitrary values
 simu.update_parm()
-simu.update_veg_map()
+simu.update_veg_map(show=True)
 simu.update_soil()
+# simu.update_zone()
+#%%
 simu.run_processor(IPRT1=3,TRAFLAG=0,verbose=False)
 grid = in_CT.read_grid3d(name)
 
 #%% build atmbc input ref synthetic
 # -----------------------------------------------------------------------------
 time_of_interest, values = build_atmbc_input_ref_synthetic(sc,sc['forcing'],name)
-        
-pl, ax = simu.update_atmbc(HSPATM=1,IETO=1,time=time_of_interest,
-                            VALUE=values,
-                            show=True,x_units='hours') # just read new file and update parm and cathyH
-pl.savefig('atmbc_'+ name + '.png')
+
+fig, ax = plt.subplots(1)
+simu.update_atmbc(HSPATM=1,IETO=1,time=time_of_interest,
+                netValue=values,
+                show=True,x_units='hours') # just read new file and update parm and cathyH
+fig.savefig('atmbc_'+ name + '.png')
 
 
 #%% Update inputs
@@ -214,7 +250,11 @@ with open(os.path.join(os.getcwd(), name, name + '.pkl'), 'wb') as f:
 #%%
 simu.run_processor(verbose=True,
                     IPRT1=2,
-                    DTMIN=sc['DTMIN'],DELTAT=sc['DELTAT']) #TMAX=simu_time_max
+                    DTMIN=sc['DTMIN'],
+                    DELTAT=sc['DELTAT']
+                    ) 
+
+#TMAX=simu_time_max
 # cplt.COCumflowvol(workdir=simu.workdir,project_name=prj)
 
 
@@ -249,6 +289,11 @@ sequenceERT = path_inputs_rhizo +  'sequences/ERT72.csv'
 sequenceERT_pg = path_inputs_rhizo +  'sequences/SequenceERT_Rhizo_71Elecs.shm'
 # elecs= np.genfromtxt(path_inputs_rhizo + 'mesh/elecsXYZ.csv', delimiter=",",skip_header=1)
 
+meshERT = path_inputs_rhizo + 'mesh/BaseRhizo.vtk'
+
+
+# simu.atmbc
+sc['forward_mesh_vtk_file']=meshERT
 
 ERT_fwd_modelling_ref(simu,sc,
                           time_of_interest,

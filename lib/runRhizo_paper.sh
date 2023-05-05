@@ -1,7 +1,35 @@
 #!/bin/bash
-# conda activate py39
+
 echo "Good night world!"
 
+# .................................................
+# In this study we define different **reference models** (our observation data) and **assimilation scenarii** (our algoritm combining model forecast and geophysical data assimilation)
+#
+# Reference models: hydrogeological model + ER forward modelling to generate our observation dataset
+# reference model are running with rhizo_ref_scenario_paper.py
+# - With or without uniform roots
+# - With or without uniform soil composition
+# - With varying noise levels + Archie parameters perturbation
+# - with varying observations frequency
+#
+#  Assimilation scenarii
+#  Assimilation scenarii are defined in DA_scenarii_paper.py
+# - Test: some testing
+# - noise scenario: **reference model with varying noise level**
+# - UpdFreq_scenarii: **variable update frequency**
+# - Archie_Pert_scenarii 
+
+# Steps to generate the figures 
+# .................................................
+# step 0: activate the conda env (pietra)
+# step 1: Run the reference model and collect the results using python rhizo_ref_scenario_paper.py
+# step 2: Plot the solution for the reference scenario --> python rhizo_ref_scenario_paper.py
+# step 3: Run different assimilation scenario for the given reference model --> python rhizo_plot_sol_paper.py
+# step 4: Plot the solution of the assimilation --> python rhizo_plot_paper.py --idSimu 14
+# step 5: compare for the same reference model different scenario  --> python compare_sc_paper.py +IDSOLUTION +IDSCENARIO
+
+
+# all the simulations are logged and save into a csv file
 
 # .................................................
 
@@ -43,8 +71,81 @@ echo "Good night world!"
 
 
 python run_rhizo_withDA_paper.py -study test -sc 0 -nens 5 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05 # WORKING
+python run_rhizo_withDA_paper.py -study test -sc 0 -nens 5 -openLoop 1 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05 # WORKING
 
 
+python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 5 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05 # "WORKING" with sigma root 5e-3
+python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 5 -openLoop 1 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05 # "WORKING" with sigma root 5e-3
+
+
+
+
+
+# ........................................................................................
+# ........................................................................................
+# .................................. Noise ...............................................
+# ........................................................................................
+# ........................................................................................
+
+
+# --- WITHOUT parameter update --- SC0 to SC2
+# oooooooooooooooooooooooooooooooooooooooooooo
+
+# Noise sol: 5%
+# oooooooooooooo
+
+python run_rhizo_withDA_paper.py -study noise -sc 0 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05 # right noise estimate
+python run_rhizo_withDA_paper.py -study noise -sc 0 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.15 # overestimated noise
+python rhizo_plot_paper.py --idSimu 2
+
+
+python compare_sc_paper.py --idSimu 1 2
+
+# Noise sol: 10% ---SC1
+# oooooooooooooo
+
+python run_rhizo_withDA_paper.py -study noise -sc 1 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.10 
+
+# Noise sol: 15% --SC2
+# oooooooooooooo
+python run_rhizo_withDA_paper.py -study noise -sc 2 -nens 32 -openLoop 1 -DAtype enkf_Evensen2009_Sakov -dataErr 0.15 
+
+
+# noise DA data 5%
+# ------------------
+python run_rhizo_withDA_paper.py -study noise -sc 2 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05 # underestimated noise
+
+# noise DA data 10%
+# ------------------
+python run_rhizo_withDA_paper.py -study noise -sc 2 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.10 # underestimated noise
+
+# noise DA data 15%
+# ------------------
+python run_rhizo_withDA_paper.py -study noise -sc 2 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05
+
+
+
+
+# ........................................................................................
+# ........................................................................................
+# .................................. Ensemble size .......................................
+# ........................................................................................
+# ........................................................................................
+
+python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05
+python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 64 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05
+python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 128 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05
+
+
+
+# ........................................................................................
+# ........................................................................................
+# .................................. Update freq   .......................................
+# ........................................................................................
+# ........................................................................................
+
+python run_rhizo_withDA_paper.py -study freq -sc 0 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05
+python run_rhizo_withDA_paper.py -study freq -sc 1 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05
 
 # ........................................................................................
 # ........................................................................................
@@ -53,23 +154,10 @@ python run_rhizo_withDA_paper.py -study test -sc 0 -nens 5 -openLoop 0 -DAtype e
 # ........................................................................................
 
 
-# --- WITH parameter update ---
-# ooooooooooooooooooooooooooooo
 
 python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05 # "WORKING" with sigma root 5e-3
 # CCC ZROOT update is strongly affected by the irrigation
-
-
-		# ---- Ensemble size variation for SC0 ----------
-python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 64 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05
-
-python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 128 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05
-
-
-		# ---- Update frequency ----------
-python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05 -freq 2
-
-python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05 -freq 4
+python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 32 -openLoop 1 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05 # "WORKING" with sigma root 5e-3
 
 
 # ........................................................................................
@@ -95,42 +183,6 @@ python run_rhizo_withDA_paper.py -study Feddes_HetRoots_scenarii -sc 1 -nens 32 
 
 
 
-# ........................................................................................
-# ........................................................................................
-# .................................. Noise ...............................................
-# ........................................................................................
-# ........................................................................................
-
-
-# --- WITHOUT parameter update --- SC0 to SC2
-# oooooooooooooooooooooooooooooooooooooooooooo
-
-# Noise sol: 5%
-# oooooooooooooo
-
-python run_rhizo_withDA_paper.py -study noise -sc 0 -nens 32 -openLoop 1 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05
-
-# Noise sol: 10% ---SC1
-# oooooooooooooo
-
-python run_rhizo_withDA_paper.py -study noise -sc 1 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.10 
-
-# Noise sol: 15% --SC2
-# oooooooooooooo
-python run_rhizo_withDA_paper.py -study noise -sc 2 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.15 
-
-
-# noise DA data 5%
-# ------------------
-python run_rhizo_withDA_paper.py -study noise -sc 2 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05 # not tested yet
-
-# noise DA data 10%
-# ------------------
-python run_rhizo_withDA_paper.py -study noise -sc 2 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.10 # not tested yet
-
-# noise DA data 15%
-# ------------------
-python run_rhizo_withDA_paper.py -study noise -sc 2 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05
 
 
 # ........................................................................................

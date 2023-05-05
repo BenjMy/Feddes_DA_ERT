@@ -7,15 +7,12 @@ Rhizotron and Feddes parameters
 from pyCATHY.cathy_tools import subprocess_run_multi
 from pyCATHY.importers import cathy_outputs as out_CT
 from pyCATHY.DA import perturbate
-from pyCATHY.DA.cathy_DA import perturbate_parm, dictObs_2pd
+from pyCATHY.DA.cathy_DA import perturbate_parm
 
 
 from rhizo_scenarii.DA_scenarii_paper import load_scenario 
 
 from SALib.sample import morris as ms
-from SALib.sample import saltelli
-from SALib.analyze import sobol
-from SALib.test_functions import Ishigami
 
 
 from SALib.analyze import morris as ma
@@ -34,11 +31,11 @@ from pathlib import Path
 
 from prepare_rhizo_plot_paper import unpickle_sol
 from pyCATHY.cathy_tools import CATHY
+import tempfile
 
 
 #%% Get results from reference model hydrological modelling
 id_model = 0
-id_scenario = 0
 
 # read log table 
 # ----------------------------------------
@@ -79,7 +76,7 @@ for path in Path('../data/sensitivity/').rglob('*.vtk'):
 # Read state values, atmbc and grid for the solution
 # --------------------------------------------------
 df_psi_sol = out_CT.read_psi(path_2_sol + prj_name_sol + '/output/psi')
-df_sw_sol = out_CT.read_sw(path_2_sol + prj_name_sol + '/output/sw')
+df_sw_sol, t_sw = out_CT.read_sw(path_2_sol + prj_name_sol + '/output/sw')
 # df_atmbc,_,_= in_CT.read_atmbc(os.path.join(simu.workdir,
 #                              simu.project_name,
 #                              'DA_Ensemble/cathy_origin/input/atmbc'))
@@ -100,9 +97,9 @@ listUpdateParm = log_simu['listUpdateParm'][id_model]
 names = listUpdateParm.split()[2:]
 
 
-scenarii = load_scenario(study=log_simu['study'][id_model])
-sc_name = [ele for ele in scenarii.keys() if(ele in log_simu['simu_name'][id_model])]
-scenario = scenarii[sc_name[0]]
+scenarii = load_scenario(study='sensitivity')
+# sc_name = [ele for ele in scenarii.keys() if(ele in log_simu['simu_name'][id_model])]
+scenario = scenarii[list(scenarii.keys())[0]]
 
 # for pp in scenario['per_name']:
 #     if pp=='ic':
@@ -183,8 +180,7 @@ morris_problem = {
 
 #%% Sampling and plot
 # simu_sens.soil
-
-number_of_trajectories = 100
+number_of_trajectories = 3
 sample = ms.sample(morris_problem, number_of_trajectories, num_levels=4)
 # sample = saltelli.sample(morris_problem, number_of_trajectories, num_levels=4)
 # sample = saltelli.sample(problem, 1024)
@@ -197,80 +193,80 @@ mp.sample_histograms(fig,sample,morris_problem)
 
 #%% creating subfolder for all the trajectories
 
-pathexe_list = []
-simu_ensemble = np.zeros((len(obs_data),len(sample)))
-for ii in range(0, len(sample)):
-    path_exe = os.path.join(simu_sens.workdir, prj_name_sol + '_sensitivity',
-                                      'sample' + str(ii+1)
-                                      )
-    pathexe_list.append(path_exe)
-    if os.path.exists(os.path.join(simu_sens.workdir, prj_name_sol + '_sensitivity',
-                                      'sample' + str(ii+1))):
-        continue
-    else:
-        shutil.copytree(os.path.join(simu_sens.workdir, prj_name_sol),
-                        os.path.join(simu_sens.workdir,prj_name_sol + '_sensitivity',
-                                          'sample' + str(ii+1)))
-#%% mapping soil physical properties versus trajectory
 
-# simu_sens.dem_parameters = solution_parm['dem_parameters']
-# simu_sens.parm = solution_parm['parm']
-
-SoilPhysProp =  solution_parm['SoilPhysProp']
-Feddes_map =  {
-                    # Feddes parameters default values
-                    "PCANA": solution_parm['PCANA'],
-                    "PCWLT": solution_parm['PCWLT'],
-                    "PZ": solution_parm['PZ'],
-                    "OMGC": solution_parm['OMGC'],
-                    "ZROOT":np.nan,
-                    "PCREF":np.nan,                   
-                }
-
-
-    
-for ii in range(0, len(sample)):
-    for j, n in enumerate(morris_problem['names']):            
-        n_nonum = ''.join([i for i in n if not i.isdigit()])
+# Create a temporary directory
+with tempfile.TemporaryDirectory() as temp_dir:
         
-        if n_nonum in Feddes_map.keys():
-            Feddes_map[n_nonum] = [sample[ii,j]]
-
-        elif n=='ic':
-            ic_pressure_head = sample[ii,j]
+    pathexe_list = []
+    simu_ensemble = np.zeros((len(obs_data),len(sample)))
+    for ii in range(0, len(sample)):
+        path_exe = os.path.join(simu_sens.workdir, prj_name_sol + '_sensitivity',
+                                          'sample' + str(ii+1)
+                                          )
+        pathexe_list.append(path_exe)
+        if os.path.exists(os.path.join(simu_sens.workdir, prj_name_sol + '_sensitivity',
+                                          'sample' + str(ii+1))):
+            continue
+        else:
+            shutil.copytree(os.path.join(simu_sens.workdir, prj_name_sol),
+                            os.path.join(simu_sens.workdir,prj_name_sol + '_sensitivity',
+                                              'sample' + str(ii+1)))
             
             
-    simu_sens.update_ic(
-                        INDP=solution_parm['INDP'],
-                        IPOND=solution_parm['IPOND'],
-                        WTPOSITION=solution_parm['WTPOSITION'],
-                        pressure_head_ini=ic_pressure_head,
-                        path=pathexe_list[ii] + '/input/'
-                        )
-
-    # print(Feddes_map)
-    print(ii)
-    simu_sens.update_soil(SPP_map=SoilPhysProp, 
-                          FP_map=Feddes_map,
-                          path=pathexe_list[ii] + '/input/'
-                          )
+    #%% mapping soil physical properties versus trajectory
     
+    # simu_sens.dem_parameters = solution_parm['dem_parameters']
+    # simu_sens.parm = solution_parm['parm']
     
-
-
-#%% running all the trajectories
-
-with multiprocessing.Pool(processes=multiprocessing.cpu_count()) as pool:
-    result = pool.map(subprocess_run_multi, pathexe_list)
+    SoilPhysProp =  solution_parm['SoilPhysProp']
+    Feddes_map =  {
+                        # Feddes parameters default values
+                        "PCANA": solution_parm['PCANA'],
+                        "PCWLT": solution_parm['PCWLT'],
+                        "PZ": solution_parm['PZ'],
+                        "OMGC": solution_parm['OMGC'],
+                        "ZROOT":np.nan,
+                        "PCREF":np.nan,                   
+                    }
     
-#%% read results and stack into a matrice
+    for ii in range(0, len(sample)):
+        for j, n in enumerate(morris_problem['names']):            
+            n_nonum = ''.join([i for i in n if not i.isdigit()])
+            if n_nonum in Feddes_map.keys():
+                Feddes_map[n_nonum] = [sample[ii,j]]
+            elif n=='ic':
+                ic_pressure_head = sample[ii,j]
+                
+                
+        simu_sens.update_ic(
+                            INDP=solution_parm['INDP'],
+                            IPOND=solution_parm['IPOND'],
+                            WTPOSITION=solution_parm['WTPOSITION'],
+                            pressure_head_ini=ic_pressure_head,
+                            path=pathexe_list[ii] + '/input/'
+                            )
+        simu_sens.update_soil(SPP_map=SoilPhysProp, 
+                              FP_map=Feddes_map,
+                              path=pathexe_list[ii] + '/input/'
+                              )
+        
+        
 
-simu_ensemble = np.zeros((len(obs_data),len(sample)))
-for ii in range(0, len(sample)):
-    dpsi = simu_sens.read_outputs('psi', path=pathexe_list[ii] + '/output/')
-    dsw = simu_sens.read_outputs('sw', path=pathexe_list[ii]  + '/output/')
-    simu_ensemble[:,ii] = np.hstack(dsw)
 
+    #%% running all the trajectories
+    
+    with multiprocessing.Pool(processes=multiprocessing.cpu_count()) as pool:
+        result = pool.map(subprocess_run_multi, pathexe_list)
+    
+    #%% read results and stack into a matrice
+    
+    simu_ensemble = np.zeros((len(obs_data),len(sample)))
+    for ii in range(0, len(sample)):
+        dpsi = simu_sens.read_outputs('psi', path=pathexe_list[ii] + '/output/')
+        dsw, time_sw = simu_sens.read_outputs('sw', path=pathexe_list[ii]  + '/output/')
+        simu_ensemble[:,ii] = np.hstack(dsw)
+
+# np.shape(simu_ensemble)
 
 #%% Define an objective function: here I use the error weighted rmse
 

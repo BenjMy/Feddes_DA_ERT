@@ -88,8 +88,8 @@ def update_inputs_ref_model(simu,time_of_interest,sc,values,
         # veg_map[:,[3,6]]=4
         # veg_map[:,[4,5]]=5
         
-        veg_map[:,[0,9]]=1
-        veg_map[:,5:10]=2
+        veg_map[:,:]=1
+        veg_map[:,4:9]=2
         
     nb_of_veg = len(np.unique(veg_map))
     if sc['het_root']:
@@ -170,20 +170,13 @@ def ERT_fwd_modelling_ref(simu,sc,
                           ):
     
     
-    pmin = sc['pmin']
     rFluid_Archie = sc['rFluid_Archie']
     POROS = sc['POROS']
 
-    TERT = time_of_interest
-
     # read OUT mesh (forward mesh)
     # ------------------
-    path_Resipy = path_inputs_rhizo + '/ERT_fwdmodel/invdir/fwd/'
-    mesh_Resipy = pv.read(path_Resipy + 'forward_model.vtk')
-    mesh_pg = pv.read(path_inputs_rhizo + '/mesh/BaseRhizo.vtk')
-    mesh_pg_load = pv.read(path_inputs_rhizo + '/mesh/BaseRhizo.vtk')
     # df_psi = simu.read_outputs(filename='psi')
-    df_sw = simu.read_outputs(filename='sw')
+    df_sw, _ = simu.read_outputs(filename='sw')
 
 
     isExist = os.path.exists(os.path.join(pathERT_results, simu.project_name))
@@ -191,10 +184,10 @@ def ERT_fwd_modelling_ref(simu,sc,
         os.makedirs(os.path.join(pathERT_results, simu.project_name))
             
     ER_converted_ti_noNoise = Archie.Archie_rho_DA(rFluid_Archie=rFluid_Archie, 
-                                          sat = [df_sw],
-                                          porosity=[POROS[0]], 
-                                          a_Archie=sc['a_Archie'], m_Archie=sc['m_Archie'], n_Archie=sc['n_Archie'],
-                                          pert_sigma_Archie=[0]
+                                                   sat = [df_sw],
+                                                   porosity=[POROS[0]], 
+                                                   a_Archie=sc['a_Archie'], m_Archie=sc['m_Archie'], n_Archie=sc['n_Archie'],
+                                                   pert_sigma_Archie=[0]
                                           )
     ER_converted_ti = Archie.Archie_rho_DA(rFluid_Archie=rFluid_Archie, 
                                           sat = [df_sw],
@@ -251,8 +244,10 @@ def ERT_fwd_modelling_ref(simu,sc,
         
         # copy attribute to resipy mesh
         # ------------------------------------------------------------------------
+        
+        ERT_meta_dict = sc                                                           
         mesh_pg_new_attr, scalar_new = CATHY_2_pg(mesh_CATHY_new_attr,
-                                                  path_inputs_rhizo + '/mesh/BaseRhizo.vtk',
+                                                  ERT_meta_dict,
                                                   scalar=mesh_CATHY_new_attr_name,
                                                   show=False,
                                                   time=i, 
@@ -260,12 +255,12 @@ def ERT_fwd_modelling_ref(simu,sc,
                                                                      simu.project_name, 
                                                                      'vtk/'),
                                                   )  
+        
+        
 
         # USING PYGIMLI
         # ------------------------------------------------------------------------
         res0 = mesh_pg_new_attr.get_array(scalar_new)
-        len(res0)
-
         ERT_predicted = simuERT.create_ERT_survey_pg(os.path.join(pathERT_results, 
                                                                   simu.project_name + '_pg_FOP',
                                                                   'pg_ER_predicted_sol_t'+ str(i)), 
@@ -273,10 +268,6 @@ def ERT_fwd_modelling_ref(simu,sc,
                                                     meshERT_pg, 
                                                     res0=res0,
                                                     noise_level=sc['noise_level_ERT'])
-        # ERT_predicted = simuERT.fwd_ERT_survey(ERT_predicted, noise=10)
-        # df_2_save = ERT_predicted['a','b']
-        # ERT_predicted.save('test.dat')
-        # ERT_predicted['rhoa']
         d = {'a':ERT_predicted['a'], 
               'b':ERT_predicted['b'], 
               'k':ERT_predicted['k'], 
