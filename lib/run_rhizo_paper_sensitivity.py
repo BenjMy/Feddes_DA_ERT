@@ -36,11 +36,17 @@ import tempfile
 
 #%% Get results from reference model hydrological modelling
 id_model = 0
+number_of_trajectories = 3 #3
 
 # read log table 
 # ----------------------------------------
 path_2_sol = '../data/rhizo_models_paper/'
-path2prj ='../data/sensitivity'    
+
+
+# path2prj ='../data/sensitivity'    
+path2prj ='/media/ben/Backup_Ben/Feddes/' + 'sensitivityNt' + str(number_of_trajectories)   
+
+
 log_simu = pd.read_csv('log_simu_done.csv')
 
 # infer project name and reference modeling solution
@@ -62,7 +68,6 @@ simu_sens = CATHY(dirName=path2prj,
 
 # fetch the simu files
 # --------------------------------------------------
-
 shutil.copytree(os.path.join(path_2_sol, prj_name_sol),
                 os.path.join(path2prj,prj_name_sol),
                 dirs_exist_ok=True,
@@ -180,7 +185,6 @@ morris_problem = {
 
 #%% Sampling and plot
 # simu_sens.soil
-number_of_trajectories = 3
 sample = ms.sample(morris_problem, number_of_trajectories, num_levels=4)
 # sample = saltelli.sample(morris_problem, number_of_trajectories, num_levels=4)
 # sample = saltelli.sample(problem, 1024)
@@ -209,7 +213,7 @@ with tempfile.TemporaryDirectory() as temp_dir:
             continue
         else:
             shutil.copytree(os.path.join(simu_sens.workdir, prj_name_sol),
-                            os.path.join(simu_sens.workdir,prj_name_sol + '_sensitivity',
+                            os.path.join(simu_sens.workdir, prj_name_sol + '_sensitivity',
                                               'sample' + str(ii+1)))
             
             
@@ -225,8 +229,8 @@ with tempfile.TemporaryDirectory() as temp_dir:
                         "PCWLT": solution_parm['PCWLT'],
                         "PZ": solution_parm['PZ'],
                         "OMGC": solution_parm['OMGC'],
-                        "ZROOT":np.nan,
-                        "PCREF":np.nan,                   
+                        "ZROOT": np.nan,
+                        "PCREF": np.nan,                   
                     }
     
     for ii in range(0, len(sample)):
@@ -260,11 +264,30 @@ with tempfile.TemporaryDirectory() as temp_dir:
     
     #%% read results and stack into a matrice
     
-    simu_ensemble = np.zeros((len(obs_data),len(sample)))
+    simu_samples = np.zeros((len(obs_data),len(sample)))
+    simu_samples_list = []
+    
+    
     for ii in range(0, len(sample)):
+    # pathexe_list = ['/media/ben/Backup_Ben/Feddes/sensitivityNt3/model_uni_root_ArchiePert0_f1_noise5_sensitivity/sample2/']*5
+    # for ii in range(0, 5):
         dpsi = simu_sens.read_outputs('psi', path=pathexe_list[ii] + '/output/')
         dsw, time_sw = simu_sens.read_outputs('sw', path=pathexe_list[ii]  + '/output/')
-        simu_ensemble[:,ii] = np.hstack(dsw)
+        
+        try:
+            simu_samples[:,ii] = np.hstack(dsw)
+        except:
+            simu_samples[:,ii] = np.zeros(len(obs_data))*-99
+
+        
+        dsw_df = pd.DataFrame(dsw)
+        dsw_df['sample'] = np.ones(len(dsw))*ii
+        simu_samples_list.append(dsw_df)
+
+merged_df = pd.concat(simu_samples_list, axis=0)
+merged_df.to_csv(os.path.join(path2prj,
+                      prj_name_sol + 'sens.csv')
+                 )
 
 # np.shape(simu_ensemble)
 

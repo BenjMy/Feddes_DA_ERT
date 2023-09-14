@@ -40,7 +40,7 @@ def get_cmd():
     # parser.add_argument('sc', type=int, help='scenario nb')
     #  #Feddes_irr, ref_scenario_irr_het_soil_f5, hetsoil_irr, Archie, Feddes_RWU
     # -------------------------------------------------------------------------------------------------------
-    parser.add_argument('-idSimu','--idSimu', type=int, help='simu to plot', required=False, default=2)
+    parser.add_argument('-idSimu','--idSimu', type=int, help='simu to plot', required=False, default=5)
     args = parser.parse_args()
 
     return(args)
@@ -54,6 +54,7 @@ if __name__ == '__main__':
     # ----------------------------------------
     path_2_sol = '../data/rhizo_models_paper/'
     path2prj ='../data/'    
+    # path2prj ='/media/ben/Backup_Ben/Feddes/data/'
 
     log_simu = pd.read_csv('log_simu_done.csv')
     
@@ -68,8 +69,11 @@ if __name__ == '__main__':
     
     # infer project name and reference modeling solution
     # --------------------------------------------------
-    prj_name = log_simu['simu_name'].iloc[id2plot-1]
-    prj_name_sol = log_simu['ref_scenario'].iloc[id2plot-1]
+    # log_simu.reset_index(inplace=True, drop=True)
+    # prj_name = log_simu['simu_name'][log_simu['id'] == id2plot]
+    log_simu = log_simu.set_index('id')
+    prj_name = log_simu['simu_name'].loc[id2plot]
+    prj_name_sol = log_simu['ref_scenario'].loc[id2plot]
     
     # infer ref solution simulation parameters
     # --------------------------------------------------
@@ -77,7 +81,7 @@ if __name__ == '__main__':
                                  prj_name_sol
                                  )
 
-
+    #%%
     # create a CATHY object
     # --------------------------------------------------
     simu = CATHY(dirName=path2prj, 
@@ -85,7 +89,8 @@ if __name__ == '__main__':
                  notebook=False
                  )
     
-    
+    #%%
+
     # Load results of the DA saved in a pickle file
     # --------------------------------------------------
     try:
@@ -94,9 +99,7 @@ if __name__ == '__main__':
         log_simu['full_run'].iloc[id2plot-1] = False
         log_simu.to_csv('log_simu_done.csv',index=False)
         raise ValueError('can''t import pkl simu file')
-
-
-
+    #%%
     
     # Read state values, atmbc and grid for the solution
     # --------------------------------------------------
@@ -105,9 +108,10 @@ if __name__ == '__main__':
     df_atmbc,_,_= in_CT.read_atmbc(os.path.join(simu.workdir,
                                  simu.project_name,
                                  'DA_Ensemble/cathy_origin/input/atmbc'))
-    grid3d=in_CT.read_grid3d(os.path.join(simu.workdir,
-                                 simu.project_name)  
-                             )
+    # grid3d=out_CT.read_grid3d(os.path.join(simu.workdir,
+    #                              simu.project_name)  
+    #                          )
+    grid3d=simu.read_outputs('grid3d')
     
     # Plot reference (solution) atmbc
     # --------------------------------------------------
@@ -120,7 +124,7 @@ if __name__ == '__main__':
             )
     ax.set_ylabel('ETp (mm/h)')
     ax.grid(True)
-    plt.show()
+    #plt.show()
     
 
 
@@ -153,11 +157,16 @@ if __name__ == '__main__':
     # Loop through perturbated parameters keys and plot their time dynamic
     # --------------------------------------------------------------------
     for l in results['dict_parm_pert'].keys():
+        print(l)
 
-        if 'St. var.' in l:
+        if l in ['St. var.','ic']:
             pass
-        if hasattr(results['dict_parm_pert'], 'update'):
-            try:
+        else:
+            
+            fig, ax = plt.subplots()
+
+            if hasattr(results['dict_parm_pert'], 'update'):
+                # try:
                 lsplit = re.split('(\d+)', l)
                 if len(lsplit)>1:
                     parm_solution = solution_parm[lsplit[0]][int(lsplit[1])]
@@ -166,19 +175,28 @@ if __name__ == '__main__':
                 
                 if 'ks' in l:
                     log = False
-
+    
                 DA_plot_parm_dynamic(l, 
                                     results['dict_parm_pert'],
                                     list_assimilation_times = list(results['df_DA']['time'].unique()),
                                     parm_solution=parm_solution,
-                                    savefig=True,
+                                    # savefig=False,
                                     log=log,
-                                    savepath=os.path.join(simu.workdir,
-                                                                 simu.project_name)
+                                    # savepath=os.path.join(simu.workdir,
+                                    #                              simu.project_name),
+                                    ax=ax
                                     )
-            except:
-                pass
-        
+                # except:
+                #     pass
+            
+            print('x'*30)
+            print(os.getcwd())
+            savepath = os.path.join(simu.workdir,
+                                    simu.project_name, 
+                                    l + '.png')
+            print(savepath)
+            fig.savefig(savepath, dpi=300)
+
         
         
     #%%  State variable time dynamic
@@ -251,15 +269,17 @@ if __name__ == '__main__':
         # axzip[1].legend()
         # https://blog.rtwilson.com/easily-hiding-items-from-the-legend-in-matplotlib/
         
+        print('y'*30)
+        print(os.getcwd())
         savename = 'showDA_dynamic' + s
         fig.savefig(savename +'.png', dpi=300)
     
     #%% Performance
     # --------------------------------------------------
-    
-    DA_RMS(results['df_performance'],'ERT')
+    fig, axs = plt.subplots(2)
+    DA_RMS(results['df_performance'],'ERT',ax=axs)
     log_simu['RMS_final'].iloc[id2plot-1] = results['df_performance']['RMSE_avg'].iloc[-1]    
-    plt.savefig('performance.png', dpi=300)
+    fig.savefig('performance.png', dpi=300)
 
     #%% Hydrological model results
     # --------------------------------------------------
@@ -271,9 +291,16 @@ if __name__ == '__main__':
 
     # plot saturation = f(ER converted) for all ensembles
     # --------------------------------------------------
+    # results['Archie'].keys()
+    # results['Archie'].ens_nbi
+    # results['Archie'].time
+
+    # ax.scatter(df_Archie["sw"], df_Archie["ER_converted"])
+
     fig, ax = plt.subplots(constrained_layout=True)
     DA_plot_Archie(results['Archie'],ax=ax)
-    
+    fig.savefig('ResultArchie.png', dpi=300)
+
     # plot archie porosity ensemble values at time 0  
     # --------------------------------------------------
     Archie_df = results['Archie']
@@ -282,11 +309,14 @@ if __name__ == '__main__':
     fig = plt.figure(constrained_layout=True)
     ax = Archie_df[Archie_df['time']==0].plot.scatter(x='ens_nb', y='porosity')
     
+    fig.savefig('Archie_df.png', dpi=300)
+
+    
     #%%  Archie 2
     # --------------------------------------------------
 
-    fig = plt.figure()
-    ax = fig.add_subplot()
+    # fig = plt.figure()
+    # ax = fig.add_subplot()
 
     # Convert solution saturation to predicted ER
     # --------------------------------------------------
@@ -310,6 +340,21 @@ if __name__ == '__main__':
                                                 n_Archie=solution_parm['n_Archie'],
                                                 pert_sigma_Archie=solution_parm['pert_sigma_Archie'])
     
+    #%%
+    fig, ax = plt.subplots(1)
+    ax.scatter(df_sw_sol,ER_converted_ti_sol_noise,color='grey', marker='.', label='solution + Gaussian noise') #, alpha=0.01)
+    ax.scatter(df_sw_sol,ER_converted_ti_sol,color='red', marker='*', label='solution', alpha=0.3)
+    
+    t_selec = 70
+    Archie_df_selec_DA = Archie_df.loc[Archie_df['time'].isin([70])]
+
+    sc1 = ax.scatter(x=Archie_df_selec_DA['sw'], y=Archie_df_selec_DA['ER_converted'],label='DA t:' + str(t_selec),
+                                c= Archie_df_selec_DA['time'], cmap='jet')
+    # cb = plt.colorbar(sc1)
+    # cb.set_label('Assimilation time')
+    ax.legend()
+    
+    #%%
     
     # Plot solution without against with noise (grey)
     # ---------------------------------------------------------------------
@@ -347,10 +392,13 @@ if __name__ == '__main__':
         
     # ax.annotate(ant_str[:],xy=[min(np.hstack(df_sw_sol)),min(ER_converted_ti_sol)])
     # ax.legend()
+
+    fig.savefig('Archie.png', dpi=300)
+
                 
     #%% save log file with new attributes
     
-    log_simu.to_csv('../../lib/log_simu_done.csv',index=False)
+    log_simu.to_csv('./log_simu_done.csv',index=False)
 
     #%%
     from rich.pretty import pprint

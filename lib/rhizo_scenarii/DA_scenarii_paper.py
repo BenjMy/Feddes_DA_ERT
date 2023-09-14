@@ -50,8 +50,40 @@ def load_scenario(study='hetsoil',**kwargs):
         scenarii = noise_scenarii()
     elif 'freq' in study:
         scenarii = UpdFreq_scenarii()
+    elif 'damping' in study:
+        scenarii = damping_scenarii()
     return scenarii
+
+
+IC_NOM = -5
+IC_SIGMA = 1.75
+
+
+PZ = 0.5
+OMGC = 0.5
+PCWLT = -80
+
+PZ_SIGMA = 0.055
+OMGC_SIGMA = 0.075
+PCWLT_SIGMA = 3.55
         
+UNBIASED_PCREF_NOM = -5
+BIASED_PCREF_NOM = -10
+PCREF_SIGMA = 1.55
+
+
+UNBIASED_ZROOT_NOM = 0.4
+BIASED_ZROOT_NOM = 0.2
+ZROOT_SIGMA = 5e-2
+
+A_ARCHIE_NOM = 1
+POROSITY_NOM = 0.55
+rFLUID_ARCHIE_NOM = 1 
+
+A_ARCHIE_SIGMA = 0.05
+POROSITY_SIGMA = 0.05
+rFLUID_ARCHIE_SIGMA = 5e-2 
+
 
 def test():
 # ------------------------------------------------------------- #
@@ -63,9 +95,9 @@ def test():
         
                     'uniroot_ic': {'per_type': [None],
                                         'per_name':['ic'],
-                                        'per_nom':[-5],
-                                        'per_mean':[-5],
-                                        'per_sigma': [1.75],
+                                        'per_nom':[IC_NOM],
+                                        'per_mean':[IC_NOM],
+                                        'per_sigma': [IC_SIGMA],
                                         'transf_type':[None],
                                         'ref_scenario': 'model_uni_root_ArchiePert0_f1_noise5', 
                                         'listUpdateParm': ['St. var.'],
@@ -74,9 +106,9 @@ def test():
                     'uniroot_ic_PCREF_ZROOT_noise5': 
                                             {'per_type': [None,None,None],
                                              'per_name':['ic', 'ZROOT','PCREF'],
-                                             'per_nom':[-5,0.4,-4],
-                                             'per_mean':[-5,0.4,-1],
-                                             'per_sigma': [1.75,5e-2,1.55],
+                                             'per_nom':[IC_NOM,UNBIASED_ZROOT_NOM,UNBIASED_PCREF_NOM],
+                                             'per_mean':[IC_NOM,UNBIASED_ZROOT_NOM,UNBIASED_PCREF_NOM],
+                                             'per_sigma': [IC_SIGMA,ZROOT_SIGMA,PCREF_SIGMA],
                                              'per_bounds': [None,{'min':0,'max':0.5},{'min':-100,'max':-0.5}],
                                              'sampling_type': ['normal']*3,
                                              'transf_type':[None,None,None],
@@ -108,26 +140,26 @@ def sensitivity():
                                                          'OMGC', # root water compensation and ωc is its critical value
                                                          'PCWLT',
                                                          ],
-                                             'per_nom':[-5,
-                                                        0.4,
-                                                        -4,
-                                                        0.5,
-                                                        0.5,
-                                                        -80,
+                                             'per_nom':[IC_NOM,
+                                                        UNBIASED_ZROOT_NOM,
+                                                        UNBIASED_PCREF_NOM,
+                                                        PZ,
+                                                        OMGC,
+                                                        PCWLT,
                                                         ],
-                                             'per_mean':[-5,
-                                                         0.4,
-                                                         -4,
-                                                         0.5,
-                                                         0.5,
-                                                         -80,
-                                                         ],
-                                             'per_sigma': [1.75,
-                                                           5e-2,
-                                                           1.55,
-                                                           0.055,
-                                                           0.075,
-                                                           3.55,                                                           
+                                             'per_mean':[IC_NOM,
+                                                        UNBIASED_ZROOT_NOM,
+                                                        UNBIASED_PCREF_NOM,
+                                                        PZ,
+                                                        OMGC,
+                                                        PCWLT,
+                                                        ],
+                                             'per_sigma': [IC_SIGMA,
+                                                           ZROOT_SIGMA,
+                                                           PCREF_SIGMA,
+                                                           PZ_SIGMA,
+                                                           OMGC_SIGMA,
+                                                           PCWLT_SIGMA,                                                           
                                                            ],
                                              'per_bounds': [None,
                                                             {'min':0,'max':0.5},
@@ -167,11 +199,11 @@ def noise_scenarii():
     scenarii = {
         
                 'uniroot_ic_PCREF_ZROOT_noise5': 
-                                            {'per_type': [None,None,'additive'],
+                                            {'per_type': [None,None,None],
                                              'per_name':['ic', 'ZROOT','PCREF'],
-                                             'per_nom':[-5,0.4,-4],
-                                             'per_mean':[-5,0.4,-1],
-                                             'per_sigma': [1.75,5e-2,1.55],
+                                             'per_nom':[IC_NOM,UNBIASED_ZROOT_NOM,UNBIASED_PCREF_NOM],
+                                             'per_mean':[IC_NOM,UNBIASED_ZROOT_NOM,UNBIASED_PCREF_NOM],
+                                             'per_sigma': [IC_SIGMA,ZROOT_SIGMA,PCREF_SIGMA],
                                              'per_bounds': [None,{'min':0,'max':0.5},None],
                                              'sampling_type': ['normal']*3,
                                              'transf_type':[None,None,None],
@@ -180,11 +212,11 @@ def noise_scenarii():
                                              },
                                             
                 'uniroot_ic_PCREF_ZROOT_noise10': 
-                                            {'per_type': [None,None,'additive'],
+                                            {'per_type': [None,None,None],
                                              'per_name':['ic', 'ZROOT','PCREF'],
-                                             'per_nom':[-5,0.4,-4],
-                                             'per_mean':[-5,0.4,-1],
-                                             'per_sigma': [1.75,5e-2,1.55],
+                                             'per_nom':[IC_NOM,UNBIASED_ZROOT_NOM,UNBIASED_PCREF_NOM],
+                                             'per_mean':[IC_NOM,UNBIASED_ZROOT_NOM,UNBIASED_PCREF_NOM],
+                                             'per_sigma': [IC_SIGMA,ZROOT_SIGMA,PCREF_SIGMA],
                                              'per_bounds': [None,{'min':0,'max':0.5},None],
                                              'sampling_type': ['normal']*3,
                                              'transf_type':[None,None,None],
@@ -192,11 +224,11 @@ def noise_scenarii():
                                              'listUpdateParm': ['St. var.', 'ZROOT','PCREF']
                                              },
                 'uniroot_ic_PCREF_ZROOT_noise15': 
-                                            {'per_type': [None,None,'additive'],
+                                            {'per_type': [None,None,None],
                                              'per_name':['ic', 'ZROOT','PCREF'],
-                                             'per_nom':[-5,0.4,-4],
-                                             'per_mean':[-5,0.4,-1],
-                                             'per_sigma': [1.75,5e-2,1.55],
+                                             'per_nom':[IC_NOM,UNBIASED_ZROOT_NOM,UNBIASED_PCREF_NOM],
+                                             'per_mean':[IC_NOM,UNBIASED_ZROOT_NOM,UNBIASED_PCREF_NOM],
+                                             'per_sigma': [IC_SIGMA,ZROOT_SIGMA,PCREF_SIGMA],
                                              'per_bounds': [None,{'min':0,'max':0.5},None],
                                              'sampling_type': ['normal']*3,
                                              'transf_type':[None,None,None],
@@ -216,11 +248,23 @@ def UpdFreq_scenarii():
 # ------------------------------------------------------------- #
     scenarii = {
                 'uniroot_ic_PCREF_ZROOT_updPCREF_ZROOT_updf1': 
-                                                    {'per_type': [None,None,'additive'],
+                                                    {'per_type': [None,None,None],
                                                      'per_name':['ic', 'ZROOT','PCREF'],
-                                                     'per_nom':[-5,0.4,-4],
-                                                     'per_mean':[-5,0.4,-1],    
-                                                     'per_sigma': [1.75,5e-2,1.55],
+                                                     'per_nom':[IC_NOM,UNBIASED_ZROOT_NOM,UNBIASED_PCREF_NOM],
+                                                     'per_mean':[IC_NOM,UNBIASED_ZROOT_NOM,UNBIASED_PCREF_NOM],
+                                                     'per_sigma': [IC_SIGMA,ZROOT_SIGMA,PCREF_SIGMA],
+                                                     'per_bounds': [None,{'min':0,'max':0.5},None],
+                                                     'sampling_type': ['normal']*3,
+                                                     'transf_type':[None,None,None],
+                                                     'ref_scenario': 'model_uni_root_ArchiePert0_f1_noise5', 
+                                                     'listUpdateParm': ['St. var.', 'ZROOT','PCREF']
+                                                     },
+                'uniroot_ic_PCREF_ZROOT_updPCREF_ZROOT_updf3': 
+                                                     {'per_type': [None,None,None],
+                                                     'per_name':['ic', 'ZROOT','PCREF'],
+                                                     'per_nom':[IC_NOM,UNBIASED_ZROOT_NOM,UNBIASED_PCREF_NOM],
+                                                     'per_mean':[IC_NOM,UNBIASED_ZROOT_NOM,UNBIASED_PCREF_NOM],
+                                                     'per_sigma': [IC_SIGMA,ZROOT_SIGMA,PCREF_SIGMA],
                                                      'per_bounds': [None,{'min':0,'max':0.5},None],
                                                      'sampling_type': ['normal']*3,
                                                      'transf_type':[None,None,None],
@@ -228,15 +272,15 @@ def UpdFreq_scenarii():
                                                      'listUpdateParm': ['St. var.', 'ZROOT','PCREF']
                                                      },
                 'uniroot_ic_PCREF_ZROOT_updPCREF_ZROOT_updf6': 
-                                                    {'per_type': [None,None,'additive'],
+                                                    {'per_type': [None,None,None],
                                                      'per_name':['ic', 'ZROOT','PCREF'],
-                                                     'per_nom':[-5,0.4,-4],
-                                                     'per_mean':[-5,0.4,-1],    
-                                                     'per_sigma': [1.75,5e-2,1.55],
+                                                     'per_nom':[IC_NOM,UNBIASED_ZROOT_NOM,UNBIASED_PCREF_NOM],
+                                                     'per_mean':[IC_NOM,UNBIASED_ZROOT_NOM,UNBIASED_PCREF_NOM],
+                                                     'per_sigma': [IC_SIGMA,ZROOT_SIGMA,PCREF_SIGMA],
                                                      'per_bounds': [None,{'min':0,'max':0.5},None],
                                                      'sampling_type': ['normal']*3,
                                                      'transf_type':[None,None,None],
-                                                     'ref_scenario': 'model_uni_root_ArchiePert0_f6_noise5', 
+                                                     'ref_scenario': 'model_uni_root_ArchiePert0_f1_noise5', 
                                                      'listUpdateParm': ['St. var.', 'ZROOT','PCREF']
                                                      },
                 }
@@ -250,21 +294,115 @@ def Feddes_UniRoots_scenarii():
 # ------------------------------------------------------------- #
     scenarii = {
                 'uniroot_ic_PCREF_ZROOT_updPCREF_ZROOT': 
-                                                    {'per_type': [None,None,'additive'],
+                                                    {'per_type': [None,None,None],
                                                      'per_name':['ic', 'ZROOT','PCREF'],
-                                                     'per_nom':[-5,0.4,-4],
-                                                     'per_mean':[-5,0.4,-1],    
-                                                     'per_sigma': [1.75,5e-2,1.55],
+                                                     'per_nom':[IC_NOM,UNBIASED_ZROOT_NOM,UNBIASED_PCREF_NOM],
+                                                     'per_mean':[IC_NOM,UNBIASED_ZROOT_NOM,UNBIASED_PCREF_NOM],
+                                                     'per_sigma': [IC_SIGMA,ZROOT_SIGMA,PCREF_SIGMA],
                                                      'per_bounds': [None,{'min':0,'max':0.5},None],
                                                      'sampling_type': ['normal']*3,
                                                      'transf_type':[None,None,None],
                                                      'ref_scenario': 'model_uni_root_ArchiePert0_f1_noise5', 
                                                      'listUpdateParm': ['St. var.', 'ZROOT','PCREF']
                                                      },
+        
+                'uniroot_ic_PCREF_ZROOT_updPCREF_ZROOT_BIAISED': 
+                                                    {'per_type': [None,None,None],
+                                                     'per_name':['ic', 'ZROOT','PCREF'],
+                                                     'per_nom':[IC_NOM,BIASED_ZROOT_NOM,BIASED_PCREF_NOM],
+                                                     'per_mean':[IC_NOM,BIASED_ZROOT_NOM,BIASED_PCREF_NOM],
+                                                     'per_sigma': [IC_SIGMA,ZROOT_SIGMA,PCREF_SIGMA],
+                                                     'per_bounds': [None,{'min':0,'max':0.5},None],
+                                                     'sampling_type': ['normal']*3,
+                                                     'transf_type':[None,None,None],
+                                                     'ref_scenario': 'model_uni_root_ArchiePert0_f1_noise5', 
+                                                     'listUpdateParm': ['St. var.', 'ZROOT','PCREF']
+                                                     },
+                                                    
                 }
     return scenarii
     
-    
+
+def Archie_Pert_scenarii():
+# ------------------------------------------------------------- #
+# solution with **reference model** Archie parameters perturbated
+# same update frequency, nb of Archie parameters pertubated/updated changes
+# ------------------------------------------------------------- #
+    scenarii = {
+        
+        
+                'uniroot_archie_ic_withArchiPert': {'per_type': [None],
+                                                'per_name':['ic'],
+                                                'per_nom':[IC_NOM],
+                                                'per_mean':[IC_NOM],
+                                                'per_sigma': [IC_SIGMA],
+                                                'transf_type':[None],
+                                                'ref_scenario': 'model_uni_root_ArchiePert1_f1_noise5', 
+                                                'listUpdateParm': ['St. var.'],
+                                                },
+                   
+                'uniroot_archie_a_por_rfluid_withUpd': {'per_type': [None,None,None,None],
+                                        'per_name':['ic', 'a_Archie','porosity','rFluid_Archie'],
+                                        'per_nom':[IC_NOM,A_ARCHIE_NOM,POROSITY_NOM,rFLUID_ARCHIE_NOM],
+                                        'per_mean':[IC_NOM,A_ARCHIE_NOM,POROSITY_NOM,rFLUID_ARCHIE_NOM],
+                                        'per_sigma': [IC_SIGMA,A_ARCHIE_SIGMA,POROSITY_SIGMA,rFLUID_ARCHIE_SIGMA],
+                                        'transf_type':[None,None,None,None],
+                                        'ref_scenario': 'model_uni_root_ArchiePert1_f1_noise5', 
+                                        'listUpdateParm': ['St. var.','a_Archie','porosity','rFluid_Archie'],
+                                        },
+
+                'uniroot_ic_PCREF_ZROOT_ARCHIE_updPCREF_ZROOT_ARCHIE': 
+                                                    {'per_type': [None,None,None,None,None,None],
+                                                     'per_name':['ic', 'ZROOT','PCREF','a_Archie','porosity','rFluid_Archie'],
+                                                     'per_nom':[IC_NOM,UNBIASED_ZROOT_NOM,UNBIASED_PCREF_NOM,A_ARCHIE_NOM,POROSITY_NOM,rFLUID_ARCHIE_NOM],
+                                                     'per_mean':[IC_NOM,UNBIASED_ZROOT_NOM,UNBIASED_PCREF_NOM,A_ARCHIE_NOM,POROSITY_NOM,rFLUID_ARCHIE_NOM],
+                                                     'per_sigma': [IC_SIGMA,ZROOT_SIGMA,PCREF_SIGMA,A_ARCHIE_SIGMA,POROSITY_SIGMA,rFLUID_ARCHIE_SIGMA],
+                                                     'per_bounds': [None,{'min':0,'max':0.5},None,None,None,None],
+                                                     'sampling_type': ['normal']*6,
+                                                     'transf_type':[None,None,None,None,None,None],
+                                                     'ref_scenario': 'model_uni_root_ArchiePert1_f1_noise5', 
+                                                     'listUpdateParm': ['St. var.','a_Archie','porosity','rFluid_Archie', 'ZROOT','PCREF']
+                                                     },
+                }
+
+    return scenarii
+
+
+def damping_scenarii():
+# ------------------------------------------------------------- #
+# uniform roots
+# same update frequency, nb of parameters updated changes
+# ------------------------------------------------------------- #
+    scenarii = {
+                'DAMPING1.2_uniroot_ic_PCREF_ZROOT_updPCREF_ZROOT_BIAISED': 
+                                                    {'per_type': [None,None,None],
+                                                     'per_name':['ic', 'ZROOT','PCREF'],
+                                                     'per_nom':[IC_NOM,BIASED_ZROOT_NOM,BIASED_PCREF_NOM],
+                                                     'per_mean':[IC_NOM,BIASED_ZROOT_NOM,BIASED_PCREF_NOM],
+                                                     'per_sigma': [IC_SIGMA,ZROOT_SIGMA,PCREF_SIGMA],
+                                                     'per_bounds': [None,{'min':0,'max':0.5},None],
+                                                     'sampling_type': ['normal']*3,
+                                                     'transf_type':[None,None,None],
+                                                     'ref_scenario': 'model_uni_root_ArchiePert0_f1_noise5', 
+                                                     'listUpdateParm': ['St. var.', 'ZROOT','PCREF']
+                                                     },
+
+                'DAMPING1.2uniroot_ic_PCREF_ZROOT_ARCHIE_updPCREF_ZROOT_ARCHIE': 
+                                                    {'per_type': [None,None,None,None,None,None],
+                                                     'per_name':['ic', 'ZROOT','PCREF','a_Archie','porosity','rFluid_Archie'],
+                                                     'per_nom':[IC_NOM,UNBIASED_ZROOT_NOM,UNBIASED_PCREF_NOM,A_ARCHIE_NOM,POROSITY_NOM,rFLUID_ARCHIE_NOM],
+                                                     'per_mean':[IC_NOM,UNBIASED_ZROOT_NOM,UNBIASED_PCREF_NOM,A_ARCHIE_NOM,POROSITY_NOM,rFLUID_ARCHIE_NOM],
+                                                     'per_sigma': [IC_SIGMA,ZROOT_SIGMA,PCREF_SIGMA,A_ARCHIE_SIGMA,POROSITY_SIGMA,rFLUID_ARCHIE_SIGMA],
+                                                     'per_bounds': [None,{'min':0,'max':0.5},None,None,None,None],
+                                                     'sampling_type': ['normal']*6,
+                                                     'transf_type':[None,None,None,None,None,None],
+                                                     'ref_scenario': 'model_uni_root_ArchiePert1_f1_noise5', 
+                                                     'listUpdateParm': ['St. var.','a_Archie','porosity','rFluid_Archie', 'ZROOT','PCREF']
+                                                     },
+                                                    
+                }
+    return scenarii
+
 def Feddes_HetRoots_scenarii():
 # ------------------------------------------------------------- #
 # Heteregeneous roots reference model
@@ -298,37 +436,6 @@ def Feddes_HetRoots_scenarii():
     
     return scenarii
 
-
-
-def Archie_Pert_scenarii():
-# ------------------------------------------------------------- #
-# solution with **reference model** Archie parameters perturbated
-# same update frequency, nb of Archie parameters pertubated/updated changes
-# ------------------------------------------------------------- #
-    scenarii = {
-        
-        
-                'uniroot_archie_ic_withArchiPert': {'per_type': [None],
-                                                'per_name':['ic'],
-                                                'per_nom':[-5],
-                                                'per_mean':[-5],
-                                                'per_sigma': [1.75],
-                                                'transf_type':[None],
-                                                'ref_scenario': 'model_uni_root_ArchiePert0.45_f1_noise5', 
-                                                'listUpdateParm': ['St. var.'],
-                                                },
-                   
-                'uniroot_archie_a_por_rfluid_withUpd': {'per_type': [None,None,None,None],
-                                        'per_name':['ic', 'a_Archie','porosity','rFluid_Archie'],
-                                        'per_nom':[-5,1,0.55, 1],
-                                        'per_mean':[-5,1,0.55, 1],
-                                        'per_sigma': [1.75,0.05,0.05,5e-2],
-                                        'transf_type':[None,None,None,None],
-                                        'ref_scenario': 'model_uni_root_ArchiePert0.45_f1_noise5', 
-                                        'listUpdateParm': ['St. var.','a_Archie','porosity','rFluid_Archie'],
-                                        },
-                
-                }
                 
     return scenarii
 

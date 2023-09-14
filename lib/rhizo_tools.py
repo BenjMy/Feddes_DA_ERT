@@ -349,7 +349,7 @@ class rhizotron(object):
         dem_synth=np.ones([9,10])*1e-3
         dem_synth[-1,-1]=0.99e-3
         zb = np.arange(0,0.5+0.1,0.05)
-        nstr=len(zb)-1
+        nstr=len(zb)#-1
         zr=list((np.ones(len(zb)))/(nstr))
         simu.update_prepo_inputs(delta_x=0.05,delta_y=0.003, DEM=dem_synth,
                                   N=np.shape(dem_synth)[1],
@@ -369,8 +369,8 @@ class rhizotron(object):
     
     def make_mesh(self,simu):
         simu.run_processor(IPRT1=3,
-                              TRAFLAG=0,
-                              verbose=False)
+                           TRAFLAG=0,
+                           verbose=False)
         self.grid = in_CT.read_grid3d(simu.project_name)
         
         pass
@@ -858,7 +858,7 @@ def make_mesh(simu):
                        )
     
     simu.run_processor(IPRT1=3,
-                       # TRAFLAG=0,
+                       TRAFLAG=0,
                        verbose=True,
                        )
     
@@ -897,15 +897,18 @@ def update_rhizo_inputs_from_solution(simu_DA, nb_of_days,solution,**kwargs):
     dx = 0.05 # 0.05
     dem_synth=np.ones([xnb,ynb])*1e-3
     dem_synth[-1,-1]=0.99e-3
-    zb = np.linspace(0,0.5,16)
+    zb = np.linspace(0,0.5,15)
 
     # dem_synth=np.ones([9,10])*1e-3
     # dem_synth[-1,-1]=0.99e-3
     # zb = np.arange(0,0.5+0.1,0.05)
-    nstr=len(zb)-1
+    nstr=len(zb)#-1
     zr=list((np.ones(len(zb)))/(nstr))
     
     # sum(zr)
+    veg_map = solution['veg_map'] 
+    simu_DA.update_veg_map(indice_veg=veg_map)
+
     simu_DA.update_prepo_inputs(delta_x=dx,delta_y=0.003, DEM=dem_synth,
                               # N=np.shape(dem_synth)[0],
                               # M=np.shape(dem_synth)[1],
@@ -918,9 +921,9 @@ def update_rhizo_inputs_from_solution(simu_DA, nb_of_days,solution,**kwargs):
     simu_DA.run_preprocessor(verbose=True,
                               KeepOutlet=False) #,show=True)
     simu_DA.update_parm()
-    simu_DA.update_veg_map()
     simu_DA.update_soil()
-    
+    simu_DA.update_veg_map()
+
     make_mesh(simu_DA)
     
     if 'tobs' in kwargs:

@@ -52,32 +52,19 @@ echo "Good night world!"
 # - rmse param https://www.mdpi.com/2227-7390/8/1/134/htm
 # - Wasserstein space
 
+# Solution (forward modelling)
+
+python rhizo_ref_scenario_paper.py
+python rhizo_plot_sol_paper.py
+
+
 
 # Plot results:
 # -----------
-#python rhizo_plot_paper.py --idSimu 0
+# python rhizo_plot_paper.py --idSimu 0
+# python compare_sc_paper.py --idSimus 1 2
 
 # .................................................
-
-
-
-
-
-# ........................................................................................
-# ........................................................................................
-# .................................. Test ................................................
-# ........................................................................................
-# ........................................................................................
-
-
-python run_rhizo_withDA_paper.py -study test -sc 0 -nens 5 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05 # WORKING
-python run_rhizo_withDA_paper.py -study test -sc 0 -nens 5 -openLoop 1 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05 # WORKING
-
-
-python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 5 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05 # "WORKING" with sigma root 5e-3
-python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 5 -openLoop 1 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05 # "WORKING" with sigma root 5e-3
-
-
 
 
 
@@ -91,38 +78,33 @@ python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 5 -
 # --- WITHOUT parameter update --- SC0 to SC2
 # oooooooooooooooooooooooooooooooooooooooooooo
 
+# In [14]: data_measure_df.loc[data_measure_df.index[20]]['data']['rhoa'].std()
+# Out[14]: 1.5384993944854701
+
+# In [15]: 1.5*1.5
+# Out[15]: 2.25
+
+# In [16]: 5*2.25
+# Out[16]: 11.25
+
 # Noise sol: 5%
 # oooooooooooooo
 
-python run_rhizo_withDA_paper.py -study noise -sc 0 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05 # right noise estimate
-python run_rhizo_withDA_paper.py -study noise -sc 0 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.15 # overestimated noise
-python rhizo_plot_paper.py --idSimu 2
-
-
-python compare_sc_paper.py --idSimu 1 2
+python run_rhizo_withDA_paper.py -study noise -sc 0 -nens 32 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 2.25 -damping 1 # right noise estimate
+python run_rhizo_withDA_paper.py -study noise -sc 0 -nens 32 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 11.25 -damping 1 # overestimated noise estimate
+python run_rhizo_withDA_paper.py -study noise -sc 0 -nens 32 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1 # overestimated noise estimate
+python run_rhizo_withDA_paper.py -study noise -sc 0 -nens 32 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e3 -damping 1 # overestimated noise estimate
 
 # Noise sol: 10% ---SC1
 # oooooooooooooo
+# python run_rhizo_withDA_paper.py -study noise -sc 1 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 2.25 # 
 
-python run_rhizo_withDA_paper.py -study noise -sc 1 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.10 
 
 # Noise sol: 15% --SC2
 # oooooooooooooo
-python run_rhizo_withDA_paper.py -study noise -sc 2 -nens 32 -openLoop 1 -DAtype enkf_Evensen2009_Sakov -dataErr 0.15 
 
-
-# noise DA data 5%
-# ------------------
-python run_rhizo_withDA_paper.py -study noise -sc 2 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05 # underestimated noise
-
-# noise DA data 10%
-# ------------------
-python run_rhizo_withDA_paper.py -study noise -sc 2 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.10 # underestimated noise
-
-# noise DA data 15%
-# ------------------
-python run_rhizo_withDA_paper.py -study noise -sc 2 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05
-
+python run_rhizo_withDA_paper.py -study noise -sc 2 -nens 32 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 2.25 -damping 1 # understimated noise estimate
+python run_rhizo_withDA_paper.py -study noise -sc 2 -nens 32 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 11.25 -damping 1 # right noise estimate
 
 
 
@@ -132,9 +114,19 @@ python run_rhizo_withDA_paper.py -study noise -sc 2 -nens 32 -openLoop 0 -DAtype
 # ........................................................................................
 # ........................................................................................
 
-python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05
-python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 64 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05
-python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 128 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05
+python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 16 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1
+python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 32 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1
+python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 64 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1
+python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 128 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1
+python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 256 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1
+
+
+
+python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 16 -freq 3 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1
+python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 32 -freq 3 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1
+python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 64 -freq 3 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1
+python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 128 -freq 3 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1
+python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 256 -freq 3 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1
 
 
 
@@ -144,8 +136,11 @@ python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 128
 # ........................................................................................
 # ........................................................................................
 
-python run_rhizo_withDA_paper.py -study freq -sc 0 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05
-python run_rhizo_withDA_paper.py -study freq -sc 1 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05
+
+
+python run_rhizo_withDA_paper.py -study freq -freq 6 -sc 2 -nens 32 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1
+python run_rhizo_withDA_paper.py -study freq -freq 3 -sc 1 -nens 32 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1
+python run_rhizo_withDA_paper.py -study freq -freq 1 -sc 0 -nens 32 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1
 
 # ........................................................................................
 # ........................................................................................
@@ -155,34 +150,37 @@ python run_rhizo_withDA_paper.py -study freq -sc 1 -nens 32 -openLoop 0 -DAtype 
 
 
 
-python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05 # "WORKING" with sigma root 5e-3
-# CCC ZROOT update is strongly affected by the irrigation
-python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 32 -openLoop 1 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05 # "WORKING" with sigma root 5e-3
+python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 32 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1
+python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 32 -openLoop 1 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1
+
 
 
 # ........................................................................................
 # ........................................................................................
-# ............................... Feddes_HetRoots_scenarii ...............................
+# ............................... Feddes_UniRoots_scenarii BIASED ...............................
 # ........................................................................................
 # ........................................................................................
 
-# --- WITHOUT parameter update --- SC0
-# oooooooooooooooooooooooooooooooooooo
 
-python run_rhizo_withDA_paper.py -study Feddes_HetRoots_scenarii -sc 0 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05 
-
-
-
-# --- WITH parameter update ---
-# ooooooooooooooooooooooooooooo
-
-# unbiaised mean --- SC1
-# ------------------
-python run_rhizo_withDA_paper.py -study Feddes_HetRoots_scenarii -sc 1 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05 
+python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 1  -freq 3 -nens 64 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1
+python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 1 -nens 64 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1
+python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 1 -nens 32 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1
 
 
 
+# ........................................................................................
+# ........................................................................................
+# ............................... Feddes_UniRoots_scenarii BIASED + DAMPING ...............................
+# ........................................................................................
+# ........................................................................................
 
+
+python run_rhizo_withDA_paper.py -study damping_scenarii -sc 0  -freq 1 -nens 32 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1.2
+
+python run_rhizo_withDA_paper.py -study damping_scenarii -sc 1  -freq 1 -nens 32 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1.2
+python run_rhizo_withDA_paper.py -study damping_scenarii -sc 1  -freq 1 -nens 32 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1
+
+python run_rhizo_withDA_paper.py -study damping_scenarii -sc 1  -freq 1 -nens 64 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1.2
 
 
 # ........................................................................................
@@ -194,15 +192,61 @@ python run_rhizo_withDA_paper.py -study Feddes_HetRoots_scenarii -sc 1 -nens 32 
 
 # --- WITHOUT parameter update --- SC0
 # oooooooooooooooooooooooooooooooooooo
-python run_rhizo_withDA_paper.py -study Archie_Pert_scenarii -sc 0 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05 # Working?
+python run_rhizo_withDA_paper.py -study Archie_Pert_scenarii -sc 0 -nens 32 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1
 
-
+python run_rhizo_withDA_paper.py -study Archie_Pert_scenarii -freq 3 -sc 0 -nens 64 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1
+python run_rhizo_withDA_paper.py -study Archie_Pert_scenarii -sc 0 -nens 64 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1
 
 # --- WITH parameter update ---
 # ooooooooooooooooooooooooooooo
 
 # a poros rfluid pert no update
-python run_rhizo_withDA_paper.py -study Archie_Pert_scenarii -sc 1 -nens 32 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05
+python run_rhizo_withDA_paper.py -study Archie_Pert_scenarii -sc 1 -nens 32 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1
+python run_rhizo_withDA_paper.py -study Archie_Pert_scenarii -sc 2 -nens 32 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1
+
+
+
+# ........................................................................................
+# ........................................................................................
+# ............................... Feddes_HetRoots_scenarii ...............................
+# ........................................................................................
+# ........................................................................................
+
+# --- WITHOUT parameter update --- SC0
+# oooooooooooooooooooooooooooooooooooo
+
+python run_rhizo_withDA_paper.py -study Feddes_HetRoots_scenarii -sc 0  -freq 3 -nens 64 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1
+python run_rhizo_withDA_paper.py -study Feddes_HetRoots_scenarii -sc 0  -nens 64 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1
+python run_rhizo_withDA_paper.py -study Feddes_HetRoots_scenarii -sc 0  -nens 32 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1
+
+# --- WITH parameter update ---
+# ooooooooooooooooooooooooooooo
+
+# unbiaised mean --- SC1
+# ------------------
+python run_rhizo_withDA_paper.py -study Feddes_HetRoots_scenarii -sc 1 -nens 32 -openLoop 0 -DAtype enkf_analysis_inflation -dataErr 1e2 -damping 1
+
+
+
+
+
+
+# ........................................................................................
+# ........................................................................................
+# .................................. Test ................................................
+# ........................................................................................
+# ........................................................................................
+
+python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 16 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 1e99
+
+
+python run_rhizo_withDA_paper.py -study test -sc 0 -nens 5 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05 # WORKING
+python run_rhizo_withDA_paper.py -study test -sc 0 -nens 5 -openLoop 1 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05 # WORKING
+
+
+python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 5 -openLoop 0 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05 # "WORKING" with sigma root 5e-3
+python run_rhizo_withDA_paper.py -study Feddes_UniRoots_scenarii -sc 0 -nens 5 -openLoop 1 -DAtype enkf_Evensen2009_Sakov -dataErr 0.05 # "WORKING" with sigma root 5e-3
+
 
 
 

@@ -27,11 +27,11 @@ from rhizo_scenarii.DA_scenarii_paper import load_scenario
 def get_cmd():
     parser = argparse.ArgumentParser(description='Process')
     # parser.add_argument('sc', type=int, help='scenario nb')
-    #  #Feddes_irr, ref_scenario_irr_het_soil_f5, hetsoil_irr, Archie, Feddes_RWU
+    #  #Feddes_irr, ref_scenario_irr_het_soil_f5, hetsoil_irr, Archie_Pert_scenarii, freq
     # -------------------------------------------------------------------------------------------------------
-    parser.add_argument('-study','--study', type=str, help='study selection', required=False, default='noise') # test
-    parser.add_argument('-sc','--sc', help='scenario nb', required=False, default=0)
-    parser.add_argument('-nens','--nens', type=int, help='nb of ensemble', required=False, default=3)
+    parser.add_argument('-study','--study', type=str, help='study selection', required=False, default='freq') # test
+    parser.add_argument('-sc','--sc', help='scenario nb', required=False, default=2)
+    parser.add_argument('-nens','--nens', type=int, help='nb of ensemble', required=False, default=5)
     parser.add_argument('-openLoop','--openLoop', type=int, help='openLoop',default=0)
     parser.add_argument('-freq','--freq', type=int, help='freq',default=1)
     # parser.add_argument('-DAtype',type=str, help='type of DA',default='enkf_analysis_inflation') #enkf_Evensen2009_Sakov
@@ -59,6 +59,8 @@ if __name__ == '__main__':
     
     path2_refmodels ='../data/rhizo_models_paper/'    
     path2prj ='../data/'    
+    # path2prj ='/media/ben/Backup_Ben/Feddes/data/'
+
     
     scenarii = load_scenario(study=args.study)
     
@@ -107,11 +109,13 @@ if __name__ == '__main__':
     
     
     #%% Resampling
-
     resample = np.arange(0,len(times),args.freq)   
-    time_sampled = [times[i] for i in resample]
+    time_sampled = [times[i] for i in resample] 
+    
+    if args.freq>1:
+        time_sampled.append(times[-1])
     # solution_parm['forcing'] = [solution_parm['forcing'][i] for i in resample]
-    solution_parm['forcing']  = [solution_parm['forcing'][i] for i in resample]
+    # solution_parm['forcing']  = [solution_parm['forcing'][i] for i in resample]
     
     
 # len(resample)
@@ -155,6 +159,7 @@ if __name__ == '__main__':
     d['datetime']= now
     d['simu_name']= prj_name
     d['nens']= args.nens
+    d['freq']= args.freq
     if 'ArchiePert' in scenarii[list(scenarii)[Snb]]['ref_scenario']:
         d['ArchiePert']= True
     else:
@@ -203,7 +208,7 @@ if __name__ == '__main__':
         test_exist += (log_simu_done[cols2check].iloc[r] == new_simu[cols2check]).all(axis=1).sum()
         
     if test_exist>0:
-        log_simu_done['datetime'] = now
+        log_simu_done['datetime'].iloc[idsimu] = now
     else:
         new_simu['id']= len(log_simu_done) + 1 
         # log_simu_done = log_simu_done.append(new_simu)
@@ -259,14 +264,21 @@ if __name__ == '__main__':
         
     simu_DA.stacked_data_cov = data_cov_stacked_times
     # np.shape(simu_DA.stacked_data_cov[0])[0]
-       
+    
+    # data_cov = np.diag(1 / abs(dict_obs["data"]["recipError"].to_numpy()))
+
+    # stop
+    # data_measure_df.loc[data_measure_df.index[0]]['data']['rhoa'].std()
+    # data_measure_df.loc[data_measure_df.index[10]]['data']['rhoa'].std()
+    # data_measure_df.loc[data_measure_df.index[20]]['data']['rhoa'].std()
+
     #%% Update parameters
 
 
     simu_DA = rhizo_tools.update_rhizo_inputs_from_solution(simu_DA, 
                                                             nb_of_days=nb_of_days,
                                                             solution = solution_parm,
-                                                            tobs=time_sampled
+                                                            tobs=times
                                                             ) 
     
 
@@ -283,11 +295,7 @@ if __name__ == '__main__':
     
     #%% perturbated variable 
     
-
-    
-    list_pert = perturbate.perturbate(simu_DA, scenarii[list(scenarii)[Snb]], NENS)
-    
-    
+    list_pert = perturbate.perturbate(simu_DA, scenarii[list(scenarii)[Snb]], NENS)   
     var_per_dict_stacked = {}
     for dp in list_pert:
         
@@ -325,11 +333,14 @@ if __name__ == '__main__':
                             pert_sigma_Archie=solution_parm['pert_sigma_Archie']
                             )
     
+    simu_DA.Archie_parms
+    
     #%% Run assimilation cycle
     # parallel = 0
     # print(os.getcwd())
     # os.chdir(simu_DA.workdir)
     simu_DA.run_DA_sequential(
+                              TRAFLAG=0,
                               DTMIN=1e2,
                               DELTAT=1e2,
                               parallel=parallel,    

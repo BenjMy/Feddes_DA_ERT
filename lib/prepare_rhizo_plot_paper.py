@@ -213,15 +213,19 @@ def DA_plot_parm_dynamic(parm = 'ks',
     
     
     if 'ax' in kwargs:
-        ax = kwargs['ax']
+        ax = kwargs.pop('ax')
+    else:
+        fig, ax = plt.subplots()
+
     # else:
-    # fig, ax = plt.subplots()
 
     pltCT.DA_plot_parm_dynamic_scatter(parm = parm, 
                                              dict_parm_pert=dict_parm_pert, 
                                              list_assimilation_times = list_assimilation_times,
                                              savefig=False, 
-                                             **kwargs)
+                                             ax=ax,
+                                             **kwargs
+                                             )
     
     if parm_solution is not None:
         ax.plot(np.arange(0,len(list_assimilation_times)),
@@ -274,11 +278,9 @@ def nodes_of_interest(print_dict=True):
                             ],
                             
                             2: [ 
-                                [
                                     [0.25,0,-0.05],
-                                    [0.25,0,-0.15],
-                                    [0.25,0,-0.25]
-                                ]
+                                    # [0.25,0,-0.15],
+                                    [0.25,0,-0.35],
                             ],
                                 
                             3: [

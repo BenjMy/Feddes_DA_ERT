@@ -81,6 +81,7 @@ def update_inputs_ref_model(simu,time_of_interest,sc,values,
     
     veg_map = np.ones([int(simu.hapin['M']),int(simu.hapin['N'])])
     
+    
     if sc['het_root']:
         # veg_map[:,[0,9]]=1
         # veg_map[:,[1,8]]=2
@@ -108,12 +109,19 @@ def update_inputs_ref_model(simu,time_of_interest,sc,values,
         sc['OMGC'] = OMGC
     
     else:
-        PCANA=[sc['PCANA']]     
-        PCREF=[sc['PCREF']]
-        PCWLT=[sc['PCWLT']]
-        ZROOT=[sc['ZROOT']]
-        PZ = [sc['PZ']]
-        OMGC =[sc['OMGC']]
+        # PCANA=[sc['PCANA']]     
+        # PCREF=[sc['PCREF']]
+        # PCWLT=[sc['PCWLT']]
+        # ZROOT=[sc['ZROOT']]
+        # PZ = [sc['PZ']]
+        # OMGC =[sc['OMGC']]
+        
+        PCANA=sc['PCANA']     
+        PCREF=sc['PCREF']
+        PCWLT=sc['PCWLT']
+        ZROOT=sc['ZROOT']
+        PZ = sc['PZ']
+        OMGC =sc['OMGC']
     
     FeddesParam = {'PCANA':PCANA,'PCREF':PCREF,'PCWLT':PCWLT,
                     'ZROOT':ZROOT,'PZ':PZ,
@@ -143,13 +151,13 @@ def update_inputs_ref_model(simu,time_of_interest,sc,values,
     sc['soil_zone_map']=soil_zone_map
     sc['SoilPhysProp']=SoilPhysProp
     
-    
+    #%%
     # """The choice of PMIN conditionne the switching condition"""
     simu.update_soil(PMIN=pmin,
                       SPP_map=SoilPhysProp,
                       FP_map=FeddesParam,
                       verbose=True)
-    
+    #%%
     
     # times_of_interest = [1,80000,89000] #t_atmbc
     simu_time_max = time_of_interest[-1]+1

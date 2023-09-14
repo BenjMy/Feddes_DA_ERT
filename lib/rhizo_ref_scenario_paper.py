@@ -66,16 +66,16 @@ ELSTOR2 = ELSTOR # only for heteregeneous soil
 pert_sigma_Archie = 0 #0.45
 
 # Frequency (every hour)
-freq = 6
+freq = 1
 nb_of_days = 3
 
 # ERT fwd modelling noise level
 noise_level = 5
 
-
+compensation_factor = 0.75
 # %% Choose here the model to simulate 
 # ------------------------------------
-model_type = 0
+model_type = 2
 
 models = {             
                           
@@ -95,7 +95,41 @@ models = {
                                                        'rFluid_Archie':[1], 'a_Archie':[1.0], 'm_Archie':[2.0], 'n_Archie':[2.0], 'pert_sigma_Archie':[pert_sigma_Archie],
                                                        'noise_level_ERT':noise_level,
                                             },
+             
+             'model_uni_root_HighT': {'pmin':-1.0e20,'forcing':-5.5e-07, 'nb_of_days':nb_of_days, 'delta_t':3600*freq, 
+                                                      'het_soil':False, 'het_root':False, 
+
+                                                        'INDP':0, 'IPOND':0, 'WTPOSITION':'','pressure_head_ini':df_feddes['PCREF'],
+                                                       
+                                                        'PERMX':[HV['PERMX']],
+                                                        'ELSTOR':[ELSTOR],'POROS':[HV['POROS']],
+                                                        'VGNCELL':[HV['VGNCELL']],
+                                                        'VGRMCCELL':[HV['VGRMCCELL']],
+                                                        'VGPSATCELL':[HV['VGPSATCELL']],
+                                                           
+                                                       'PCANA':[df_feddes['PCANA']], 'PCREF':[df_feddes['PCREF']], 'PCWLT':[df_feddes['PCWLT']],
+                                                       'ZROOT':[0.4], 'PZ':[1], 'OMGC':[1],
+                                                       'rFluid_Archie':[1], 'a_Archie':[1.0], 'm_Archie':[2.0], 'n_Archie':[2.0], 'pert_sigma_Archie':[pert_sigma_Archie],
+                                                       'noise_level_ERT':noise_level,
+                                            },
                          
+             
+             'model_uni_root_withCompensation': {'pmin':-1.0e20,'forcing':-5.5e-07, 'nb_of_days':nb_of_days, 'delta_t':3600*freq, 
+                                                      'het_soil':False, 'het_root':False, 
+
+                                                        'INDP':0, 'IPOND':0, 'WTPOSITION':'','pressure_head_ini':df_feddes['PCREF'],
+                                                       
+                                                        'PERMX':[HV['PERMX']],
+                                                        'ELSTOR':[ELSTOR],'POROS':[HV['POROS']],
+                                                        'VGNCELL':[HV['VGNCELL']],
+                                                        'VGRMCCELL':[HV['VGRMCCELL']],
+                                                        'VGPSATCELL':[HV['VGPSATCELL']],
+                                                           
+                                                       'PCANA':[df_feddes['PCANA']], 'PCREF':[df_feddes['PCREF']], 'PCWLT':[df_feddes['PCWLT']],
+                                                       'ZROOT':[0.4], 'PZ':[1], 'OMGC':[compensation_factor],
+                                                       'rFluid_Archie':[1], 'a_Archie':[1.0], 'm_Archie':[2.0], 'n_Archie':[2.0], 'pert_sigma_Archie':[pert_sigma_Archie],
+                                                       'noise_level_ERT':noise_level,
+                                            },
              
              'model_het_root': {'pmin':-1.0e20,'forcing':-5.5e-08, 'nb_of_days':nb_of_days, 'delta_t':3600*freq, 
                                                 'het_soil':False, 'het_root':True, 
@@ -144,6 +178,7 @@ name += '_noise' + str(noise_level)
 models[name] = models.pop(name_old)
 sc = models[name]
 
+print(name)
 
 #%% Create CATHY object
 
@@ -170,11 +205,14 @@ dem_synth=np.ones([xnb,ynb])*1e-3
 dem_synth[-1,-1]=0.99e-3
 # zb = np.arange(0,0.5,dz)
 
-zb = np.linspace(0,0.5,16)
+zb = np.linspace(0,0.5,15)
 
 
-nstr=len(zb)-1
+nstr=len(zb)
 zr=list((np.ones(len(zb)))/(nstr))
+
+veg_map = np.ones([xnb,ynb])
+# simu.update_veg_map(indice_veg=veg_map,show=True)
 
 # simu.update_dem_parameters()
 simu.update_prepo_inputs(delta_x=dx,
@@ -189,6 +227,7 @@ simu.update_prepo_inputs(delta_x=dx,
                          )
 
 sc['dem_parameters'] = simu.dem_parameters
+simu.update_veg_map(show=True)
 
 
 #%% Run preprocessor and build the 3d grid
@@ -196,12 +235,12 @@ sc['dem_parameters'] = simu.dem_parameters
 simu.run_preprocessor(verbose=True,KeepOutlet=True) #,show=True)
 # Build the grid 3d with arbitrary values
 simu.update_parm()
-simu.update_veg_map(show=True)
-simu.update_soil()
+# simu.update_soil()
 # simu.update_zone()
 #%%
-simu.run_processor(IPRT1=3,TRAFLAG=0,verbose=False)
-grid = in_CT.read_grid3d(name)
+simu.run_processor(IPRT1=3,TRAFLAG=0,verbose=True)
+# grid = in_CT.read_grid3d(name)
+grid = simu.read_outputs('grid3d')
 
 #%% build atmbc input ref synthetic
 # -----------------------------------------------------------------------------
@@ -210,7 +249,8 @@ time_of_interest, values = build_atmbc_input_ref_synthetic(sc,sc['forcing'],name
 fig, ax = plt.subplots(1)
 simu.update_atmbc(HSPATM=1,IETO=1,time=time_of_interest,
                 netValue=values,
-                show=True,x_units='hours') # just read new file and update parm and cathyH
+                show=True,x_units='hours',
+                ax=ax) # just read new file and update parm and cathyH
 fig.savefig('atmbc_'+ name + '.png')
 
 
@@ -224,6 +264,10 @@ simu.update_ic(INDP=sc['INDP'],
                WTPOSITION=sc['WTPOSITION'],
                pressure_head_ini=sc['pressure_head_ini'])
 
+#%%
+# stop
+# simu.soil
+simu.update_soil()
 sc = update_inputs_ref_model(simu,time_of_interest,sc,values,sc['pmin'])
 
 #%% run processor
@@ -234,7 +278,9 @@ sc['parm'] = simu.parm
 sc['soil'] = simu.soil
 
 
-simu.update_parm(IPRT1=2)
+simu.update_parm(IPRT1=2,
+                 VTKF=2,
+                 TIMPRTi=time_of_interest)
 
 #%%
 # backup scenario parameters
@@ -250,6 +296,7 @@ with open(os.path.join(os.getcwd(), name, name + '.pkl'), 'wb') as f:
 #%%
 simu.run_processor(verbose=True,
                     IPRT1=2,
+                    TRAFLAG=0,
                     DTMIN=sc['DTMIN'],
                     DELTAT=sc['DELTAT']
                     ) 
@@ -281,7 +328,11 @@ simu.run_processor(verbose=True,
 # pathERT = '/home/ben/Documents/CATHY/pyCATHY/ERT_fwd_DA_sol_rhizo/'
 sc['pathERT_results'] = os.path.join(simu.workdir, 'ERT_fwd_sol_rhizo')
 pathERT_results = sc['pathERT_results']
-path_inputs_rhizo = '/home/ben/Documents/CATHY/pyCATHY/inputs_rhizo/'
+# path_inputs_rhizo = '/home/ben/Documents/CATHY/pyCATHY/inputs_rhizo/'
+path_inputs_rhizo = '/home/ben/Documents/GitHub/BenjMy/Feddes_DA_ERT/inputs_rhizo/'
+
+# /home/ben/Documents/GitHub/BenjMy/Feddes_DA_ERT/inputs_rhizo/mesh/
+
 # meshERT = path_inputs_rhizo + 'mesh/mesh_rhizo_resipy.msh'
 # # BaseRhizo_Vrte
 meshERT_pg = path_inputs_rhizo + 'mesh/BaseRhizo.msh'

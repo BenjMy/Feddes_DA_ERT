@@ -9,6 +9,8 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import pyCATHY 
 from pyCATHY.cathy_tools import CATHY
+from pyCATHY.cathy_utils import dictObs_2pd
+
 from pyCATHY.importers import cathy_outputs as out_CT
 from pyCATHY.importers import cathy_inputs as in_CT
 from pyCATHY.ERT import petro_Archie
@@ -39,8 +41,12 @@ def get_cmd():
     # parser.add_argument('sc', type=int, help='scenario nb')
     #  #Feddes_irr, ref_scenario_irr_het_soil_f5, hetsoil_irr, Archie, Feddes_RWU
     # -------------------------------------------------------------------------------------------------------
+    # parser.add_argument('-idSimus','--idSimus', nargs='+', help='simu to plot and compare', required=False, 
+    #                     default=[4,5,6])
     parser.add_argument('-idSimus','--idSimus', nargs='+', help='simu to plot and compare', required=False, 
-                        default=[4,5,6])
+                        # default=[0,1,2])
+                        # default=[7,8,9,11])
+                        default=[16])
     args = parser.parse_args()
 
     return(args)
@@ -81,7 +87,10 @@ def merge_results():
         # create a CATHY object to read results
         # ----------------------------------------------
         print(simuName)
-        simu = CATHY(dirName='../data/', prj_name=simuName) 
+        path2prj ='../data/'    
+        # path2prj ='/media/ben/Backup_Ben/Feddes/data/'
+
+        simu = CATHY(dirName=path2prj, prj_name=simuName) 
         test = simu.load_pickle_backup()
         
         results.append(simu.load_pickle_backup())
@@ -123,10 +132,15 @@ def create_legend(id2plot):
     sol_noise_level = log_simu['sol_noise_level'].iloc[id2plot]
     dataErr = log_simu['dataErr'].iloc[id2plot]
     
+    # if 'Archie' in simuName_sol:
+    Archie_pert = log_simu['ArchiePert'].iloc[id2plot]
+
+    # log_simu.keys()
     # for i in range(len(id2plot)):
     legend_list = [ 'N:' + str(nens_list[id2plot[i]]) + 
                    ' Model err:' + str(sol_noise_level[id2plot[i]]) +
-                   ' Data err:' + str(dataErr[id2plot[i]])
+                   ' Data err:' + str(dataErr[id2plot[i]]) +
+                   ' Arch pert:' + str(Archie_pert[id2plot[i]])
                    for i in range(len(id2plot))
                    ]
     return legend_list
@@ -134,12 +148,33 @@ def create_legend(id2plot):
     
 def plot_performance(id2plot): 
     
+    # results[0]['df_performance']
+    # results[1]['df_performance']
+    # ri = 1
     fig, ax = plt.subplots(2,1)
-    DA_RMS(results[0]['df_performance'],'ERT',ax=ax)
-    DA_RMS(results[1]['df_performance'],'ERT',ax=ax)
-    ax[0].legend('')
+    for ri in range(len(results)):
+        
+        obs_pd = dictObs_2pd(results[ri]['dict_obs'])
+        list_assimilation_times = obs_pd.index.get_level_values('assimilation time').to_list()
+        results[ri]['df_performance'].time = list_assimilation_times
+        
+        DA_RMS(results[ri]['df_performance'],'ERT',ax=ax,
+               # start_date=
+               # atmbc_times
+               )
+        ax[0].set_ylabel('$RMSE_{ERT}$')
+        ax[1].set_ylabel('$NRMSE_{ERT}$')
+    # DA_RMS(results[1]['df_performance'],'ERT',ax=ax)
+        if ri < len(results):
+            ax[0].legend('')
     # DA_RMS(results[2]['df_performance'],'ERT',ax=ax)
     
+    # Remove legend from all subplots
+    for axi in ax.flatten():
+        legend = axi.get_legend()
+        if legend is not None:
+            legend.remove()
+        
 
     legend_list = create_legend(id2plot)
     
@@ -151,6 +186,16 @@ def plot_performance(id2plot):
 #%%  Parameters dynamic
 def plot_parm_dynamic(id2plot):
     
+        # atmbc, _, _ = in_CT.read_atmbc(os.path.join(simu.workdir,
+        #                              simu.project_name,
+        #                              'DA_Ensemble/cathy_origin/input/atmbc')
+        #                                )
+        
+        # results[1]['df_DA'].keys()
+        # results[i]['dict_obs']
+        
+        
+
         log = False
         legend_list = create_legend(id2plot)
 
@@ -161,8 +206,17 @@ def plot_parm_dynamic(id2plot):
                     print('ic')
                 else:
                     colors = ['r','b']
-                    fig, axs = plt.subplots(len(id2plot),1)
+                    fig, axs = plt.subplots(len(id2plot),1, sharey=True,
+                                            sharex=False)
+
+
                     for i in range(len(id2plot)):
+                        
+                            if len(id2plot)==1:
+                                axi_selec = axs
+                            else:
+                                axi_selec = axs[i]
+                            
                             if hasattr(results[i]['dict_parm_pert'], 'update'):
                                 lsplit = re.split('(\d+)', l)
                                 if len(lsplit)>1:
@@ -171,25 +225,31 @@ def plot_parm_dynamic(id2plot):
                                     parm_solution = solution_parms[i][lsplit[0]]
                                 if 'ks' in l:
                                     log = False
-                                    
+                                
+                                obs_pd = dictObs_2pd(results[i]['dict_obs'])
+                                list_assimilation_times = obs_pd.index.get_level_values('assimilation time').to_list()
+
                                 # idass = list(np.arange(0,len(results[i]['df_DA']['time'].unique()),2))
                                 DA_plot_parm_dynamic(l, 
                                                     results[i]['dict_parm_pert'],
-                                                    list_assimilation_times = list(results[i]['df_DA']['time'].unique()),
+                                                    list_assimilation_times = list_assimilation_times,
                                                     parm_solution=parm_solution,
                                                     savefig=True,
                                                     log=log,
-                                                    ax=axs[i],
+                                                    ax=axi_selec,
                                                     color='k'
                                                     )
                                 nens_list = log_simu['nens'].iloc[id2plot[i]]
                                 if i != len(id2plot):
-                                    axs[i].get_xaxis().set_ticks([])
-                                    axs[i].set_xlabel('')
+                                    axi_selec.get_xaxis().set_ticks([])
+                                    axi_selec.set_xlabel('')
 
-                                axs[i].legend(legend_list[i])
+    
+                                axi_selec.legend([legend_list[i]])
+                                
                     fig.savefig(figpath + str(id2plot) + 'Assimilation_subplots_' + l +'.png', dpi=300)
-
+        
+        
         # for l in results[0]['dict_parm_pert'].keys():
 
         #     if l in ['ic']:
@@ -227,7 +287,7 @@ def plot_psi_sw_dynamic(simu,id2plot, id_node=3):
         mosaic = "ABC"
         mosaic_plot = mosaic[0:len(nodes_of_interest)]
         axs = fig.subplot_mosaic(mosaic_plot,sharey=True)
-        colors = ['b','y']
+        colors = ['b','y','grey']
         for i in range(len(results)):
             # os.chdir(figpath+simuNames[i])      
             # c=next(color)
@@ -281,8 +341,9 @@ def plot_psi_sw_dynamic(simu,id2plot, id_node=3):
             # axzip[1].legend()
             # https://blog.rtwilson.com/easily-hiding-items-from-the-legend-in-matplotlib/
             
-            savename = 'showDA_dynamic' + s
-            fig.savefig(figpath + savename +'.png', dpi=300)
+            # savename = 'showDA_dynamic' + s
+        savename = figpath + 'showDA_dynamic' + s + 'id' + str(id2plot) +'.png'
+        fig.savefig(savename, dpi=300)
             
             
             
@@ -331,7 +392,8 @@ if __name__ == '__main__':
     # read log table 
     # ----------------------------------------
     path_2_sol = '../data/rhizo_models_paper/'
-    path2prj ='../data/'    
+    # path2prj ='../data/'    
+    path2prj ='/media/ben/Backup_Ben/Feddes/data/'
 
     log_simu = pd.read_csv('log_simu_done.csv')
     
@@ -340,7 +402,8 @@ if __name__ == '__main__':
 
     # Define the simulation index to plot
     # ----------------------------------------
-    id2plot = args.idSimus
+    # id2plot = args.idSimus 
+    id2plot = [int(ids) -1 for ids in args.idSimus]
     # id2plot[0]
     # list_update_parm = ['ks','ZROOT','PCREF','ic', 'a_Archie', 'rFluid_Archie',
     #                     'n_Archie','m_Archie']
@@ -369,7 +432,7 @@ if __name__ == '__main__':
 
     #%% plot psi sw dynamic
     # test
-    plot_psi_sw_dynamic(simu,id2plot,id_node=3)
+    plot_psi_sw_dynamic(simu,id2plot,id_node=2)
         
         
 
