@@ -1063,6 +1063,29 @@ def update_rhizo_inputs_from_solution(simu_DA, nb_of_days,solution,**kwargs):
     return simu_DA
 
 
+def adjust_mesh_positionning(simuInfiltration,
+                             mesh_OUT):
+    ''' Adjust positionning between ERT and hydro mesh'''
+    mesh_OUT = pv.read(mesh_OUT)
+    mesh_IN = simuInfiltration.read_outputs('grid3d')
+    # swap y and z axis as CATHY and pg have different convention for axis
+    # ------------------------------------------------------------------------    
+    in_nodes_mod = mesh_IN['mesh3d_nodes']     
+    idx = np.array([0, 2, 1])
+    in_nodes_mod_m = in_nodes_mod[:, idx]
+    in_nodes_mod_m[:,2] = np.flipud(in_nodes_mod_m[:,2]) - abs(max(in_nodes_mod_m[:,2]))
+    # in_nodes_mod_m[:,1] = np.flipud(in_nodes_mod_m[:,1]) + abs(min(in_nodes_mod_m[:,1])) - max(in_nodes_mod_m[:,1])
+    in_nodes_mod_m[:,1] = in_nodes_mod_m[:,1] + abs(min(in_nodes_mod_m[:,1])) - max(in_nodes_mod_m[:,1])
+    
+    # plotter=pv.Plotter()
+    # plotter.add_mesh(mesh_OUT)
+    # plotter.show_grid()
+    # plotter.show()
+    
+    
+
+    return in_nodes_mod, in_nodes_mod_m
+
 #%% meshes interpolation
 
 def plot_scatter_mesh_nodes(mesh_OUT,in_nodes_mod_m):

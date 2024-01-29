@@ -40,7 +40,9 @@ def get_cmd():
     # parser.add_argument('sc', type=int, help='scenario nb')
     #  #Feddes_irr, ref_scenario_irr_het_soil_f5, hetsoil_irr, Archie, Feddes_RWU
     # -------------------------------------------------------------------------------------------------------
-    parser.add_argument('-idSimu','--idSimu', type=int, help='simu to plot', required=False, default=5)
+    parser.add_argument('-idSimu','--idSimu', type=int, 
+                        help='simu to plot', 
+                        required=False, default=22)
     args = parser.parse_args()
 
     return(args)
@@ -61,7 +63,7 @@ if __name__ == '__main__':
     
     # Define the simulation index to plot
     # ----------------------------------------
-    id2plot = args.idSimu
+    id2plot = args.idSimu -1
     # list_update_parm = ['ks','ZROOT','PCREF','ic', 'a_Archie', 'rFluid_Archie',
     #                     'n_Archie','m_Archie']
     
@@ -71,8 +73,8 @@ if __name__ == '__main__':
     # --------------------------------------------------
     # log_simu.reset_index(inplace=True, drop=True)
     # prj_name = log_simu['simu_name'][log_simu['id'] == id2plot]
-    log_simu = log_simu.set_index('id')
-    prj_name = log_simu['simu_name'].loc[id2plot]
+    # log_simu = log_simu.set_index('id')
+    # prj_name = log_simu['simu_name'].loc[id2plot]
     prj_name_sol = log_simu['ref_scenario'].loc[id2plot]
     
     # infer ref solution simulation parameters
@@ -85,7 +87,7 @@ if __name__ == '__main__':
     # create a CATHY object
     # --------------------------------------------------
     simu = CATHY(dirName=path2prj, 
-                 prj_name=prj_name, 
+                 prj_name=str(args.idSimu), 
                  notebook=False
                  )
     
@@ -94,9 +96,9 @@ if __name__ == '__main__':
     # Load results of the DA saved in a pickle file
     # --------------------------------------------------
     try:
-        results = simu.load_pickle_backup()
+        results = simu.load_pickle_backup(id2plot)
     except:
-        log_simu['full_run'].iloc[id2plot-1] = False
+        log_simu['full_run'].iloc[id2plot] = False
         log_simu.to_csv('log_simu_done.csv',index=False)
         raise ValueError('can''t import pkl simu file')
     #%%

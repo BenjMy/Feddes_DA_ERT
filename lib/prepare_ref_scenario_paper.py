@@ -175,6 +175,7 @@ def ERT_fwd_modelling_ref(simu,sc,
                           sequenceERT_pg,
                           meshERT_pg,
                           sequenceERT,
+                          **kwargs,
                           ):
     
     
@@ -262,6 +263,7 @@ def ERT_fwd_modelling_ref(simu,sc,
                                                   path= os.path.join(simu.workdir, 
                                                                      simu.project_name, 
                                                                      'vtk/'),
+                                                  # **kwargs
                                                   )  
         
         
@@ -287,24 +289,30 @@ def ERT_fwd_modelling_ref(simu,sc,
 
         # save to dataframe and export file
         # ------------------------------------------------------------------------
-        filename = 'ER_predicted_sol_t' + str(i) +  '.csv'
+        # filename = 'ER_predicted_sol_t' + str(i) +  '.csv'
+        ERT_predicted.save(os.path.join(
+                                     pathERT_results, 
+                                     simu.project_name, 'ER_predicted_sol_t'+ str(i) + '.data'
+                                     )
+            )
         
-        df_2_save.to_csv(os.path.join(pathERT_results, simu.project_name, filename))
         
-        shutil.copy(src=sequenceERT, 
-                    dst=os.path.join(
-                         pathERT_results, 
-                         simu.project_name, 'ER_predicted_sol_t'+ str(i)
-                         )
-                    )
-        shutil.copy(src=path_inputs_rhizo + 'mesh/elecsXYZ.csv', 
-                    dst=os.path.join(
-                         pathERT_results, 
-                         simu.project_name, 'ER_predicted_sol_t'+ str(i)
-                         )
-                    )
+        # df_2_save.to_csv(os.path.join(pathERT_results, simu.project_name, filename))
+        
+        # shutil.copy(src=sequenceERT, 
+        #             dst=os.path.join(
+        #                  pathERT_results, 
+        #                  simu.project_name, 'ER_predicted_sol_t'+ str(i)
+        #                  )
+        #             )
+        # shutil.copy(src=path_inputs_rhizo + 'mesh/elecsXYZ.csv', 
+        #             dst=os.path.join(
+        #                  pathERT_results, 
+        #                  simu.project_name, 'ER_predicted_sol_t'+ str(i)
+        #                  )
+        #             )
 
-        df_2_save.to_csv(os.path.join(pathERT_results, simu.project_name, filename))
+        # df_2_save.to_csv(os.path.join(pathERT_results, simu.project_name, filename))
         
 
 

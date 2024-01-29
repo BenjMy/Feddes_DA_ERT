@@ -20,6 +20,8 @@ import matplotlib.pyplot as plt
 
 from pyCATHY import cathy_tools 
 from pyCATHY.importers import cathy_inputs as  in_CT
+from pyCATHY.plotters import cathy_plots as  cplt
+
 from pyCATHY import petro
 from pyCATHY import meshtools as mt 
 from pyCATHY.meshtools import CATHY_2_pg
@@ -33,6 +35,7 @@ from prepare_ref_scenario_paper import (build_atmbc_input_ref_synthetic,
                                         ERT_fwd_modelling_ref,
                                         update_inputs_ref_model
                                         )
+import rhizo_tools
 
 #%% Define reference model Feddes and Soil Hydraulic properties
 # ----------------------------------------------------------------------------
@@ -63,19 +66,19 @@ ELSTOR = 1e-3
 ELSTOR2 = ELSTOR # only for heteregeneous soil
 
 # Add Normal perturbation of Archie parameters in the solution
-pert_sigma_Archie = 0 #0.45
+pert_sigma_Archie = 0 #0/0.45
 
 # Frequency (every hour)
 freq = 1
 nb_of_days = 3
 
 # ERT fwd modelling noise level
-noise_level = 5
+noise_level = 15
 
 compensation_factor = 0.75
 # %% Choose here the model to simulate 
 # ------------------------------------
-model_type = 2
+model_type = 0
 
 models = {             
                           
@@ -272,15 +275,19 @@ sc = update_inputs_ref_model(simu,time_of_interest,sc,values,sc['pmin'])
 
 #%% run processor
 # -----------------------------------------------------------------------------
-sc['DTMIN'] = 100
-sc['DELTAT'] = 100
+sc['DTMIN'] = 1e-2
+sc['DELTAT'] = 10
 sc['parm'] = simu.parm
 sc['soil'] = simu.soil
 
 
 simu.update_parm(IPRT1=2,
                  VTKF=2,
-                 TIMPRTi=time_of_interest)
+                 TIMPRTi=time_of_interest,
+                 DTMIN=1e-4,
+                 DTMAX=10,
+                 DELTAT=1e-1,
+                 )
 
 #%%
 # backup scenario parameters
@@ -297,8 +304,6 @@ with open(os.path.join(os.getcwd(), name, name + '.pkl'), 'wb') as f:
 simu.run_processor(verbose=True,
                     IPRT1=2,
                     TRAFLAG=0,
-                    DTMIN=sc['DTMIN'],
-                    DELTAT=sc['DELTAT']
                     ) 
 
 #TMAX=simu_time_max
@@ -318,9 +323,10 @@ simu.run_processor(verbose=True,
 #                 savefig=True,
 #                 x_units='hours')
 # cplt.show_vtk_TL(unit='saturation', path='./' + name + '/vtk/',notebook=False,
-#                 savefig=True,
-#                 x_units='hours',
-#                 clim=[0.0,0.1])
+                # savefig=True,
+                # x_units='hours',
+                # # clim=[0.0,0.1]
+                # )
     
 #%% ERT
 # -----------------------------------------------------------------------------
@@ -329,7 +335,8 @@ simu.run_processor(verbose=True,
 sc['pathERT_results'] = os.path.join(simu.workdir, 'ERT_fwd_sol_rhizo')
 pathERT_results = sc['pathERT_results']
 # path_inputs_rhizo = '/home/ben/Documents/CATHY/pyCATHY/inputs_rhizo/'
-path_inputs_rhizo = '/home/ben/Documents/GitHub/BenjMy/Feddes_DA_ERT/inputs_rhizo/'
+# path_inputs_rhizo = '/home/ben/Documents/GitHub/BenjMy/Feddes_DA_ERT/inputs_rhizo/'
+path_inputs_rhizo = '/run/media/z0272571a/LVM_16Tb/Ben/Feddes_DA_ERT/inputs_rhizo/'
 
 # /home/ben/Documents/GitHub/BenjMy/Feddes_DA_ERT/inputs_rhizo/mesh/
 
@@ -346,6 +353,26 @@ meshERT = path_inputs_rhizo + 'mesh/BaseRhizo.vtk'
 # simu.atmbc
 sc['forward_mesh_vtk_file']=meshERT
 
+
+    # sc['data_type']
+ERT_meta    = {
+        'data_type': '$ERT$', # units
+        'units': '$\Ohm$', # units transfer_resistances
+        'forward_mesh_vtk_file': meshERT, # units transfer_resistances
+        'sequenceERT': sequenceERT, # units transfer_resistances
+        'instrument': 'Syscal', # units transfer_resistances
+        'data_format': 'pygimli', # units transfer_resistances
+    }
+    
+        
+# simu_DA.create_mesh_vtk()
+in_nodes_mod, in_nodes_mod_m = rhizo_tools.adjust_mesh_positionning(simu,
+                                                        mesh_OUT=ERT_meta['forward_mesh_vtk_file'],
+                                                        )
+sc['mesh_nodes_modif']=in_nodes_mod_m
+    
+sc.update(ERT_meta)
+
 ERT_fwd_modelling_ref(simu,sc,
                           time_of_interest,
                           path_inputs_rhizo,
@@ -353,4 +380,5 @@ ERT_fwd_modelling_ref(simu,sc,
                           sequenceERT_pg,
                           meshERT_pg,
                           sequenceERT,
+                          metaERT=ERT_meta,
                           )

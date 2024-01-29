@@ -337,7 +337,7 @@ def Archie_Pert_scenarii():
                                                 'per_mean':[IC_NOM],
                                                 'per_sigma': [IC_SIGMA],
                                                 'transf_type':[None],
-                                                'ref_scenario': 'model_uni_root_ArchiePert1_f1_noise5', 
+                                                'ref_scenario': 'model_uni_root_ArchiePert0.45_f1_noise5', 
                                                 'listUpdateParm': ['St. var.'],
                                                 },
                    
@@ -347,7 +347,7 @@ def Archie_Pert_scenarii():
                                         'per_mean':[IC_NOM,A_ARCHIE_NOM,POROSITY_NOM,rFLUID_ARCHIE_NOM],
                                         'per_sigma': [IC_SIGMA,A_ARCHIE_SIGMA,POROSITY_SIGMA,rFLUID_ARCHIE_SIGMA],
                                         'transf_type':[None,None,None,None],
-                                        'ref_scenario': 'model_uni_root_ArchiePert1_f1_noise5', 
+                                        'ref_scenario': 'model_uni_root_ArchiePert0.45_f1_noise5', 
                                         'listUpdateParm': ['St. var.','a_Archie','porosity','rFluid_Archie'],
                                         },
 
@@ -360,7 +360,7 @@ def Archie_Pert_scenarii():
                                                      'per_bounds': [None,{'min':0,'max':0.5},None,None,None,None],
                                                      'sampling_type': ['normal']*6,
                                                      'transf_type':[None,None,None,None,None,None],
-                                                     'ref_scenario': 'model_uni_root_ArchiePert1_f1_noise5', 
+                                                     'ref_scenario': 'model_uni_root_ArchiePert0.45_f1_noise5', 
                                                      'listUpdateParm': ['St. var.','a_Archie','porosity','rFluid_Archie', 'ZROOT','PCREF']
                                                      },
                 }

@@ -7,7 +7,9 @@ import numpy as np
 import rhizo_tools
 from pyCATHY.DA.cathy_DA import DA
 from pyCATHY.DA import perturbate
-from pyCATHY.DA.cathy_DA import perturbate_parm, dictObs_2pd
+from pyCATHY.DA.cathy_DA import dictObs_2pd
+from pyCATHY.DA.perturbate import perturbate_parm
+
 from pyCATHY.DA.observations import read_observations, prepare_observations, make_data_cov
 
 import pandas as pd
@@ -29,9 +31,13 @@ def get_cmd():
     # parser.add_argument('sc', type=int, help='scenario nb')
     #  #Feddes_irr, ref_scenario_irr_het_soil_f5, hetsoil_irr, Archie_Pert_scenarii, freq
     # -------------------------------------------------------------------------------------------------------
-    parser.add_argument('-study','--study', type=str, help='study selection', required=False, default='freq') # test
-    parser.add_argument('-sc','--sc', help='scenario nb', required=False, default=2)
-    parser.add_argument('-nens','--nens', type=int, help='nb of ensemble', required=False, default=5)
+    parser.add_argument('-study','--study', type=str, help='study selection', required=False, 
+                        # default='test'
+                        default='Archie_Pert_scenarii'
+                        
+                        ) # test
+    parser.add_argument('-sc','--sc', help='scenario nb', required=False, default=1)
+    parser.add_argument('-nens','--nens', type=int, help='nb of ensemble', required=False, default=3)
     parser.add_argument('-openLoop','--openLoop', type=int, help='openLoop',default=0)
     parser.add_argument('-freq','--freq', type=int, help='freq',default=1)
     # parser.add_argument('-DAtype',type=str, help='type of DA',default='enkf_analysis_inflation') #enkf_Evensen2009_Sakov
@@ -55,7 +61,8 @@ if __name__ == '__main__':
 
     #%% Scenario description
     
-    """We initiate a CATHY object; if the the CATHY src files are not included within the 'path2prj', they are automatically fetched from the gitbucket (providing the notebook is initiate locally with an internet connection)"""
+    """We initiate a CATHY object; if the the CATHY src files are not included within the 'path2prj', 
+    they are automatically fetched from the gitbucket (providing the notebook is initiate locally with an internet connection)"""
     
     path2_refmodels ='../data/rhizo_models_paper/'    
     path2prj ='../data/'    
@@ -87,7 +94,8 @@ if __name__ == '__main__':
     
     # os.getcwd()
     nb_of_days = solution_parm['nb_of_days']
-    """We initiate a CATHY object; if the the CATHY src files are not included within the 'path2prj', they are automatically fetched from the gitbucket (If the notebook is initiate locally with an internet connection)"""
+    """We initiate a CATHY object; if the the CATHY src files are not included within the 'path2prj', 
+    they are automatically fetched from the gitbucket (If the notebook is initiate locally with an internet connection)"""
     
     times = list(np.arange(0,solution_parm['nb_of_days']*86400,solution_parm['delta_t']))
     simu_time_max = times[-1]+1
@@ -153,7 +161,7 @@ if __name__ == '__main__':
         print('already existing overwrite')
         idsimu = [i for i, x in enumerate(bool_exist) if x][0]
     else:
-        idsimu = len(log_simu_done['id']) + 1
+        idsimu = len(log_simu_done) + 1
         
     # d['id']= idsimu
     d['datetime']= now
@@ -209,7 +217,10 @@ if __name__ == '__main__':
         
     if test_exist>0:
         log_simu_done['datetime'].iloc[idsimu] = now
+        # new_simu['id']
+        idproject = idsimu
     else:
+        idproject = len(log_simu_done) + 1 
         new_simu['id']= len(log_simu_done) + 1 
         # log_simu_done = log_simu_done.append(new_simu)
         log_simu_done = pd.concat([log_simu_done, new_simu], ignore_index=True)
@@ -217,11 +228,23 @@ if __name__ == '__main__':
 
     log_simu_done.to_csv('log_simu_done.csv', index=False)
         
-        
+    idproject = str(idproject)
     #%%
     simu_DA = DA(dirName=path2prj, 
-                prj_name=prj_name,
+                prj_name=idproject,
                 notebook=False) #
+
+    #%% Update parameters
+
+
+    simu_DA = rhizo_tools.update_rhizo_inputs_from_solution(simu_DA, 
+                                                            nb_of_days=nb_of_days,
+                                                            solution = solution_parm,
+                                                            tobs=times
+                                                            ) 
+    
+
+    simu_DA.dem_parameters
     
     #%% read ERT data observation
     
@@ -231,15 +254,28 @@ if __name__ == '__main__':
                 'forward_mesh_vtk_file': meshERT, # units transfer_resistances
                 'sequenceERT': sequenceERT, # units transfer_resistances
                 'instrument': 'Syscal', # units transfer_resistances
-                'data_format': data_format, # units transfer_resistances
+                'data_format': 'pygimli', # units transfer_resistances
             }
+    
+    
+
+    
+    import pyvista as pv
+    
+    
+    simu_DA.create_mesh_vtk()
+    in_nodes_mod, in_nodes_mod_m = rhizo_tools.adjust_mesh_positionning(simu_DA,
+                                                            mesh_OUT=ERT['forward_mesh_vtk_file'],
+                                                            )
+    ERT['mesh_nodes_modif']=in_nodes_mod_m
+    
     
     data_measure = {}
     for i, tt in enumerate(time_sampled):
         
         # try:
         # csv file observation generated by resipy
-        filename = os.path.join(pathERT, prjERT, 'ER_predicted_sol_t' + str(i) + '.csv')
+        filename = os.path.join(pathERT, prjERT, 'ER_predicted_sol_t' + str(i) + '.data')
             
         # need to call read_real_data as many times as variable to perturbate
         # return a dict merging all variable perturbate to parse into prepare_DA
@@ -272,17 +308,7 @@ if __name__ == '__main__':
     # data_measure_df.loc[data_measure_df.index[10]]['data']['rhoa'].std()
     # data_measure_df.loc[data_measure_df.index[20]]['data']['rhoa'].std()
 
-    #%% Update parameters
-
-
-    simu_DA = rhizo_tools.update_rhizo_inputs_from_solution(simu_DA, 
-                                                            nb_of_days=nb_of_days,
-                                                            solution = solution_parm,
-                                                            tobs=times
-                                                            ) 
-    
-
-    simu_DA.dem_parameters
+    data_measure_df['data'][0]
     
     #%%
     
@@ -312,8 +338,8 @@ if __name__ == '__main__':
                                     sampling_type =  dp['sampling_type'],
                                     ensemble_size =  dp['ensemble_size'], # size of the ensemble
                                     per_type= dp['per_type'],
-                                    savefig= os.path.join(prj_name,
-                                                          prj_name + dp['savefig'])
+                                    savefig= os.path.join(idproject,
+                                                          idproject + dp['savefig'])
                                     )
 
     #%%
