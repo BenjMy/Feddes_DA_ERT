@@ -11,10 +11,7 @@ from pyCATHY.DA.cathy_DA import dictObs_2pd
 from pyCATHY.DA.perturbate import perturbate_parm
 
 from pyCATHY.DA.observations import read_observations, prepare_observations, make_data_cov
-
 import pandas as pd
-import re
-from datetime import datetime
     
 #%%
 # https://gitlab.kitware.com/paraview/paraview/-/issues/20019
@@ -31,20 +28,46 @@ def get_cmd():
     # parser.add_argument('sc', type=int, help='scenario nb')
     #  #Feddes_irr, ref_scenario_irr_het_soil_f5, hetsoil_irr, Archie_Pert_scenarii, freq
     # -------------------------------------------------------------------------------------------------------
-    parser.add_argument('-study','--study', type=str, help='study selection', required=False, 
+    parser.add_argument('-study','--study', type=str, help='study selection', 
+                        required=False, 
                         # default='test'
                         default='Archie_Pert_scenarii'
-                        
                         ) # test
-    parser.add_argument('-sc','--sc', help='scenario nb', required=False, default=1)
-    parser.add_argument('-nens','--nens', type=int, help='nb of ensemble', required=False, default=3)
-    parser.add_argument('-openLoop','--openLoop', type=int, help='openLoop',default=0)
+    parser.add_argument('-sc','--sc', 
+                        help='scenario nb', 
+                        type=int, 
+                        required=False, 
+                        default=3
+                        )
+    parser.add_argument('-nens','--nens', type=int, 
+                        help='nb of ensemble', 
+                        required=False, 
+                        default=2
+                        )
+    parser.add_argument('-openLoop','--openLoop', type=int, 
+                        help='openLoop'
+                        ,default=0
+                        )
     parser.add_argument('-freq','--freq', type=int, help='freq',default=1)
     # parser.add_argument('-DAtype',type=str, help='type of DA',default='enkf_analysis_inflation') #enkf_Evensen2009_Sakov
-    parser.add_argument('-DAtype',type=str, help='type of DA',default='enkf_Evensen2009_Sakov')
-    parser.add_argument('-damping',type=float, help='damping factor',default=1)
-    parser.add_argument('-dataErr',type=float, help='error data',default=0.05)
-    parser.add_argument('-parallel',type=int, help='parallel computing',default=1)
+    parser.add_argument('-DAtype',type=str, help='type of DA',
+                        # default='enkf_Evensen2009'
+                        default='enkf_dual_analysis'
+                        # default='enkf_Evensen2009_Sakov'
+                        # default='enkf_analysis_inflation'
+                        )
+    
+    parser.add_argument('-damping',type=float, 
+                        help='damping factor',  
+                        default=1.0
+                        )
+    parser.add_argument('-dataErr',type=float, 
+                        help='error data',
+                        default=100
+                        )
+    parser.add_argument('-parallel',type=int, 
+                        help='parallel computing',
+                        default=1)
     # parser.add_argument('-DAtype',type=str, help='Type of DA',default='enkf_analysis_inflation')
     # parser.add_argument('-DAtype',type=str, help='Type of DA',default='pf')
 
@@ -109,7 +132,13 @@ if __name__ == '__main__':
     path_inputs_rhizo = '../inputs_rhizo/'
     prjERT = scenarii[prj_name]['ref_scenario']
     
-    meshERT = path_inputs_rhizo + 'mesh/BaseRhizo.vtk'
+    meshERT = path_inputs_rhizo + 'mesh/BaseRhizo_light.vtk'
+    
+    # import pygimli
+    # from 
+    # mt
+    
+    
     sequenceERT = path_inputs_rhizo +  'sequences/SequenceERT_Rhizo_71Elecs.shm'
     data_format = 'pygimli'
     elecs= np.genfromtxt(path_inputs_rhizo + 'mesh/elecsXYZ.csv', delimiter=",",skip_header=1)
@@ -144,91 +173,14 @@ if __name__ == '__main__':
     if 'inflation' in args.DAtype:
         prj_name += '_alpha' + str(args.damping)
     
-    #%%
-
-
-    now = datetime.now()
-
-    log_simu_done = pd.read_csv('log_simu_done.csv')
+    #%% Backup to csv file the DA parameters
     
-    
-    # find last id
-    new_simu = pd.DataFrame()
-    d = {}
-    # check if name already existing
-    if (log_simu_done['simu_name'].eq(prj_name)).any():
-        bool_exist = (log_simu_done['simu_name'].eq(prj_name))
-        print('already existing overwrite')
-        idsimu = [i for i, x in enumerate(bool_exist) if x][0]
-    else:
-        idsimu = len(log_simu_done) + 1
-        
-    # d['id']= idsimu
-    d['datetime']= now
-    d['simu_name']= prj_name
-    d['nens']= args.nens
-    d['freq']= args.freq
-    if 'ArchiePert' in scenarii[list(scenarii)[Snb]]['ref_scenario']:
-        d['ArchiePert']= True
-    else:
-        d['ArchiePert']= False
-        
-    if 'noise' in scenarii[list(scenarii)[Snb]]['ref_scenario']:
-        l = re.split('noise', scenarii[list(scenarii)[Snb]]['ref_scenario'])
-        d['sol_noise_level']= int(l[-1])/100
-    else:
-        d['sol_noise_level']= 0.05
-        
-    output_keys = ['%rejected','full_run']
-    for o in output_keys:
-        d[o] = np.NaN
-    for c in log_simu_done.columns:
-        if c in list(vars(args).keys()):
-            # print(c)
-            d[c] =vars(args)[c]
-        elif c in scenarii[list(scenarii)[Snb]].keys():
-            if c == 'listUpdateParm':
-                d[c] = ' '.join(scenarii[list(scenarii)[Snb]][c])
-            else:
-                d[c] = scenarii[list(scenarii)[Snb]][c]
-                
-    new_simu = pd.DataFrame(d,index=[idsimu])
-    
-    cols2check = ['simu_name',
-                  'nens',
-                  'ArchiePert',
-                  'sol_noise_level',
-                  'listUpdateParm',
-                  'damping',
-                  'freq',
-                  'ref_scenario',
-                  'DAtype',
-                  ]
-                  
+    _, matching_index = rhizo_tools.backup_simulog_DA(args,
+                                                      scenarii,
+                                                      Snb
+                                                      )
+    idproject = str(matching_index)
 
-    new_simu[cols2check].dtypes
-    log_simu_done[cols2check].dtypes
-        
-    log_simu_done[cols2check].equals(new_simu[cols2check])
-
-    test_exist = 0
-    for r in range(len(log_simu_done)):
-        test_exist += (log_simu_done[cols2check].iloc[r] == new_simu[cols2check]).all(axis=1).sum()
-        
-    if test_exist>0:
-        log_simu_done['datetime'].iloc[idsimu] = now
-        # new_simu['id']
-        idproject = idsimu
-    else:
-        idproject = len(log_simu_done) + 1 
-        new_simu['id']= len(log_simu_done) + 1 
-        # log_simu_done = log_simu_done.append(new_simu)
-        log_simu_done = pd.concat([log_simu_done, new_simu], ignore_index=True)
-
-
-    log_simu_done.to_csv('log_simu_done.csv', index=False)
-        
-    idproject = str(idproject)
     #%%
     simu_DA = DA(dirName=path2prj, 
                 prj_name=idproject,
@@ -267,6 +219,7 @@ if __name__ == '__main__':
     in_nodes_mod, in_nodes_mod_m = rhizo_tools.adjust_mesh_positionning(simu_DA,
                                                             mesh_OUT=ERT['forward_mesh_vtk_file'],
                                                             )
+    # stop
     ERT['mesh_nodes_modif']=in_nodes_mod_m
     
     
@@ -321,7 +274,12 @@ if __name__ == '__main__':
     
     #%% perturbated variable 
     
-    list_pert = perturbate.perturbate(simu_DA, scenarii[list(scenarii)[Snb]], NENS)   
+    list_pert = perturbate.perturbate(simu_DA, 
+                                      scenarii[list(scenarii)[Snb]], 
+                                      NENS
+                                      )   
+    
+    #%%
     var_per_dict_stacked = {}
     for dp in list_pert:
         

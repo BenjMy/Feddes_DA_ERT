@@ -43,10 +43,14 @@ def get_cmd():
     # -------------------------------------------------------------------------------------------------------
     # parser.add_argument('-idSimus','--idSimus', nargs='+', help='simu to plot and compare', required=False, 
     #                     default=[4,5,6])
-    parser.add_argument('-idSimus','--idSimus', nargs='+', help='simu to plot and compare', required=False, 
-                        # default=[0,1,2])
+    parser.add_argument('-idSimus','--idSimus', 
+                        nargs='+', 
+                        help='simu to plot and compare', 
+                        required=False, 
+                        default=[3,4],
                         # default=[7,8,9,11])
-                        default=[16])
+                        # default=[16]
+                        )
     args = parser.parse_args()
 
     return(args)
@@ -66,10 +70,12 @@ def merge_results():
     df_sw_sols = []
     df_atmbcs = []
     
+    # log_simu.set_index('id',inplace=True)
+
     for sci in id2plot:
         # infer project name and reference modeling solution
         # --------------------------------------------------
-        simuName = log_simu['simu_name'].iloc[sci]
+        simuName = str(log_simu.index[sci])
         simuName_sol = log_simu['ref_scenario'].iloc[sci]
         
         # infer ref solution simulation parameters
@@ -90,7 +96,9 @@ def merge_results():
         path2prj ='../data/'    
         # path2prj ='/media/ben/Backup_Ben/Feddes/data/'
 
-        simu = CATHY(dirName=path2prj, prj_name=simuName) 
+        simu = CATHY(dirName=path2prj, 
+                     prj_name=simuName
+                     ) 
         test = simu.load_pickle_backup()
         
         results.append(simu.load_pickle_backup())
@@ -250,32 +258,32 @@ def plot_parm_dynamic(id2plot):
                     fig.savefig(figpath + str(id2plot) + 'Assimilation_subplots_' + l +'.png', dpi=300)
         
         
-        # for l in results[0]['dict_parm_pert'].keys():
+        for l in results[0]['dict_parm_pert'].keys():
 
-        #     if l in ['ic']:
-        #         print('ic')
-        #     else:
-        #         fig, axs = plt.subplots(2,1)
-        #         for i in range(len(id2plot)):
-        #             if hasattr(results[0]['dict_parm_pert'], 'update'):
-        #                 lsplit = re.split('(\d+)', l)
-        #                 if len(lsplit)>1:
-        #                     parm_solution = solution_parms[i][lsplit[0]][int(lsplit[1])]
-        #                 else:
-        #                     parm_solution = solution_parms[i][lsplit[0]]
-        #             DA_plot_parm_dynamic_hist(l, 
-        #                                   results[i]['dict_parm_pert'],
-        #                                   list_assimilation_times =[1,40,71],
-        #                                   parm_solution=parm_solution,
-        #                                   savefig=False,
-        #                                   log=log,
-        #                                   ax=axs[i],
-        #                                   # color='r'
-        #                                   )
+            if l in ['ic']:
+                print('ic')
+            else:
+                fig, axs = plt.subplots(2,1)
+                for i in range(len(id2plot)):
+                    if hasattr(results[0]['dict_parm_pert'], 'update'):
+                        lsplit = re.split('(\d+)', l)
+                        if len(lsplit)>1:
+                            parm_solution = solution_parms[i][lsplit[0]][int(lsplit[1])]
+                        else:
+                            parm_solution = solution_parms[i][lsplit[0]]
+                    DA_plot_parm_dynamic_hist(l, 
+                                          results[i]['dict_parm_pert'],
+                                          list_assimilation_times =[1,40,71],
+                                          parm_solution=parm_solution,
+                                          savefig=False,
+                                          log=log,
+                                          ax=axs[i],
+                                          # color='r'
+                                          )
 #%%  state variables dynamic
 
 
-def plot_psi_sw_dynamic(simu,id2plot, id_node=3):
+def plot_psi_sw_dynamic(simu,id2plot, id_node=2):
 
     nodes_of_interest = get_nodeofinterest(id_node)
     color=iter(cm.rainbow(np.linspace(0,1,len(results))))
@@ -395,11 +403,9 @@ if __name__ == '__main__':
     # path2prj ='../data/'    
     path2prj ='/media/ben/Backup_Ben/Feddes/data/'
 
-    log_simu = pd.read_csv('log_simu_done.csv')
+    # log_simu = pd.read_csv('log_simu_done.csv')
+    log_simu = pd.read_csv('simuDAlog.csv',index_col='id')
     
-    # log_simu['nens'].head()
-    # log_simu['nens'].head()
-
     # Define the simulation index to plot
     # ----------------------------------------
     # id2plot = args.idSimus 

@@ -22,6 +22,7 @@ import pyvista as pv
 # import pygimli as pg
 import pandas as pd
 #from rhizo_scenarii.DA_scenarii import load_scenario 
+from datetime import datetime
 
 
 class rhizotron(object):
@@ -1052,9 +1053,10 @@ def update_rhizo_inputs_from_solution(simu_DA, nb_of_days,solution,**kwargs):
                           SPP_map=SoilPhysProp,
                           FP_map=FeddesParam,
                           verbose=True
-                          
                         )
     
+    # df_SPP, df_FP = simu_DA.read_inputs('soil')
+
     simu_DA.update_parm(TIMPRTi=time_of_interest,
                         TMAX=time_of_interest[-1],
                         IPRT1=2)
@@ -1067,24 +1069,40 @@ def adjust_mesh_positionning(simuInfiltration,
                              mesh_OUT):
     ''' Adjust positionning between ERT and hydro mesh'''
     mesh_OUT = pv.read(mesh_OUT)
-    mesh_IN = simuInfiltration.read_outputs('grid3d')
+    # mesh_IN = simuInfiltration.read_outputs('grid3d')
     # swap y and z axis as CATHY and pg have different convention for axis
     # ------------------------------------------------------------------------    
-    in_nodes_mod = mesh_IN['mesh3d_nodes']     
-    idx = np.array([0, 2, 1])
-    in_nodes_mod_m = in_nodes_mod[:, idx]
-    in_nodes_mod_m[:,2] = np.flipud(in_nodes_mod_m[:,2]) - abs(max(in_nodes_mod_m[:,2]))
-    # in_nodes_mod_m[:,1] = np.flipud(in_nodes_mod_m[:,1]) + abs(min(in_nodes_mod_m[:,1])) - max(in_nodes_mod_m[:,1])
-    in_nodes_mod_m[:,1] = in_nodes_mod_m[:,1] + abs(min(in_nodes_mod_m[:,1])) - max(in_nodes_mod_m[:,1])
+    mesh2read = os.path.join(simuInfiltration.workdir, 
+                             simuInfiltration.project_name, 
+                             'vtk', 
+                             simuInfiltration.project_name + '.vtk'
+                             )
+    meshCATHY = pv.read(mesh2read)
+    mesh_OUT_new = mesh_OUT.copy()
+        
+    points = mesh_OUT.points.copy()
+    mesh_OUT_new = mesh_OUT.copy()
+
+    transform_matrix = np.array([[1, 0, 0], [0, 0, -1], [0, 1, 0]])
+    transformed_points_meshOUT = np.dot(points, transform_matrix)
+    transformed_points_meshOUT[:,1] =  transformed_points_meshOUT[:,1] - transformed_points_meshOUT[:,1].min()
+    mesh_OUT_new.points = transformed_points_meshOUT
     
+    plotter=pv.Plotter(off_screen=True)
     # plotter=pv.Plotter()
-    # plotter.add_mesh(mesh_OUT)
-    # plotter.show_grid()
-    # plotter.show()
-    
+    plotter.add_mesh(meshCATHY, 
+                      opacity=0.3,
+                      color='blue'
+                      )
+    plotter.add_mesh(mesh_OUT_new, 
+                      opacity=0.3,
+                      color='red'
+                      )
+    plotter.show_grid()
+    plotter.show()
     
 
-    return in_nodes_mod, in_nodes_mod_m
+    return mesh_OUT.points, mesh_OUT_new.points
 
 #%% meshes interpolation
 
@@ -1245,3 +1263,37 @@ def create_project_dir(args):
 
 
 
+def backup_simulog_DA(DAinputs,scenarii, Snb):
+
+    DAinputs = vars(DAinputs)
+    results_df = pd.read_csv('simuDAlog.csv',index_col=0)
+    now = datetime.now()
+    results_df_cols = DAinputs.keys()
+    results_df_new = pd.DataFrame([DAinputs])
+    results_df_new['sol_noise_level']= 0.05
+    if 'ArchiePert' in scenarii[list(scenarii)[Snb]]['ref_scenario']:
+        results_df_new['ArchiePert']= True
+    else:
+        results_df_new['ArchiePert']= False
+    results_df_new['listUpdateParm']= ' '.join(scenarii[list(scenarii)[Snb]]['listUpdateParm'])
+    results_df_new['ref_scenario']= scenarii[list(scenarii)[Snb]]['ref_scenario']
+
+    # check if already exist
+    cols2check = list(DAinputs.keys())
+    values = results_df_new[cols2check].values
+    print((results_df[cols2check] == values).T)    
+    matching_index = results_df.index[(results_df[cols2check] == values).all(axis=1)].tolist()
+    if len(matching_index)>0:
+        now = datetime.now()
+        results_df.loc[matching_index, 'datetime'] = now
+        matching_index_id = results_df['id'][matching_index].values[0]
+    else:
+        print('not existing')
+        results_df_new['datetime']=now
+        results_df_new['id']=results_df['id'].max()+1
+        results_df = pd.concat([results_df,results_df_new],ignore_index=True)
+        matching_index_id = results_df_new['id'].values[0]
+
+    results_df.to_csv('simuDAlog.csv')
+
+    return results_df, matching_index_id

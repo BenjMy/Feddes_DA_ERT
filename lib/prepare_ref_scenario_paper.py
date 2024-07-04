@@ -186,41 +186,44 @@ def ERT_fwd_modelling_ref(simu,sc,
     # ------------------
     # df_psi = simu.read_outputs(filename='psi')
     df_sw, _ = simu.read_outputs(filename='sw')
-
+    # df_sw.iloc[1,:]
+    df_sw = df_sw.drop(df_sw.index[1]) # drop line 1 as it is not in time of interest
 
     isExist = os.path.exists(os.path.join(pathERT_results, simu.project_name))
     if not isExist:
         os.makedirs(os.path.join(pathERT_results, simu.project_name))
             
     ER_converted_ti_noNoise = Archie.Archie_rho_DA(rFluid_Archie=rFluid_Archie, 
-                                                   sat = [df_sw],
+                                                   sat = [df_sw.values],
                                                    porosity=[POROS[0]], 
-                                                   a_Archie=sc['a_Archie'], m_Archie=sc['m_Archie'], n_Archie=sc['n_Archie'],
+                                                   a_Archie=sc['a_Archie'], 
+                                                   m_Archie=sc['m_Archie'], 
+                                                   n_Archie=sc['n_Archie'],
                                                    pert_sigma_Archie=[0]
                                           )
     ER_converted_ti = Archie.Archie_rho_DA(rFluid_Archie=rFluid_Archie, 
-                                          sat = [df_sw],
+                                          sat = [df_sw.values],
                                           porosity=[POROS[0]], 
-                                          a_Archie=sc['a_Archie'], m_Archie=sc['m_Archie'], n_Archie=sc['n_Archie'],
+                                          a_Archie=sc['a_Archie'],
+                                          m_Archie=sc['m_Archie'],
+                                          n_Archie=sc['n_Archie'],
                                           pert_sigma_Archie=sc['pert_sigma_Archie']
                                           )
                 
     Archie_simu_sol = pd.DataFrame([
-                                    np.hstack(df_sw[:]),    
+                                    np.hstack(df_sw.values),    
                                     np.hstack(ER_converted_ti_noNoise[:]),
                                     np.hstack(ER_converted_ti[:])
                                      ]
                                      ).transpose()
 
 
-
     fig, ax = plt.subplots()
     Archie_simu_sol.columns = ['sw','rho','rho_noise']
     Archie_simu_sol.plot.scatter(x='sw',y='rho_noise', color='red',ax=ax)
     Archie_simu_sol.plot.scatter(x='sw',y='rho',ax=ax)
-
     plt.savefig(os.path.join(pathERT_results, simu.project_name, 'Archie.png'),dpi=300)
-    Archie_simu_sol.to_csv(os.path.join(pathERT_results, simu.project_name, 'Archie'))
+    Archie_simu_sol.to_csv(os.path.join(pathERT_results, simu.project_name, 'Archie.csv'))
 
 
     #%%

@@ -140,7 +140,8 @@ def simu_plots(simu, ens_nb=[1], time=[0],**kwargs):
     pass
     
 
-def DA_plot_time_dynamic(df_DA,state,nodes_of_interest,
+def DA_plot_time_dynamic(df_DA,state,
+                         nodes_of_interest,
                          solution=None,
                          obs2plot=None,
                          ax=None,
@@ -153,16 +154,27 @@ def DA_plot_time_dynamic(df_DA,state,nodes_of_interest,
                                 state,
                                 nodes_of_interest,
                                 savefig=False,
-                                ax=ax,**kwargs)
+                                ax=ax,
+                                **kwargs
+                                )
     
     ax.get_legend().remove()
     
     if solution is not None:
-        time = df_DA['time'].unique()
-        shift=1
-        ax.plot(time, solution[shift:len(time)+shift,nodes_of_interest],
+        # time = df_DA['time'].unique()
+        # shift= len(solution) - len(time[0:-1])
+        # ax.plot(time[0:-1], solution.iloc[shift:len(time)+shift,
+        #                                   nodes_of_interest[0]
+        #                                   ],
+        #          color='red',
+        #          label='solution'
+        #          )
+        ax.plot(solution.index/3600, solution.iloc[:,
+                                          nodes_of_interest[0]
+                                          ],
                  color='red',
-                 label='solution')
+                 label='solution'
+                 )
     
     ax2 = []
     if obs2plot:
@@ -220,17 +232,17 @@ def DA_plot_parm_dynamic(parm = 'ks',
     # else:
 
     pltCT.DA_plot_parm_dynamic_scatter(parm = parm, 
-                                             dict_parm_pert=dict_parm_pert, 
-                                             list_assimilation_times = list_assimilation_times,
-                                             savefig=False, 
-                                             ax=ax,
-                                             **kwargs
+                                        dict_parm_pert=dict_parm_pert, 
+                                        list_assimilation_times = list_assimilation_times,
+                                        savefig=False, 
+                                        ax=ax,
+                                        **kwargs
                                              )
     
     if parm_solution is not None:
         ax.plot(np.arange(0,len(list_assimilation_times)),
                 np.ones(len(list_assimilation_times))*parm_solution,
-                color='g')
+                color='r')
     ax.set_xticks(np.arange(0,len(list_assimilation_times), 3))
 
    
