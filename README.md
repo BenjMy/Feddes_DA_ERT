@@ -2,8 +2,8 @@
 
 ## Python package for ERT Data Assimilation within CATHY
 
-
 ### Dependencies
+
 - pyCATHY
 - resipy
 - pygimli
@@ -22,13 +22,10 @@ conda env update --file environment.yml --prune
 python setup.py develop or install
 ```
 
-
-
 ---
 
-### Licence ###
+### Licence
+
 This is free software: you can redistribute it and/or modify it under the terms of the BSD 3-clause License. A copy of this license is provided in LICENSE.md.
 
-### References ###
-
-
+### References
