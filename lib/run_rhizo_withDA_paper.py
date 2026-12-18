@@ -308,10 +308,12 @@ if __name__ == '__main__':
     
     #%% perturbated variable 
     
-    list_pert = perturbate.perturbate(simu_DA, 
-                                      scenarii[list(scenarii)[Snb]], 
-                                      NENS
-                                      )   
+    # ZROOT/PCREF of the scenario -> ZROOT0/PCREF0 ... (the keys pyCATHY builds)
+    list_pert, list_parm2update = rhizo_tools.perturbate_scenario(simu_DA,
+                                                                  scenarii[list(scenarii)[Snb]],
+                                                                  NENS
+                                                                  )
+    print('parameters updated:', list_parm2update)
     
     #%%
     var_per_dict_stacked = {}
@@ -367,7 +369,7 @@ if __name__ == '__main__':
                               parallel=parallel,    
                               dict_obs= data_measure,
                               list_assimilated_obs='all', # default
-                              list_parm2update=scenarii[list(scenarii)[Snb]]['listUpdateParm'],
+                              list_parm2update=list_parm2update,
                               DA_type=DA_type, #'pf', # default
                               dict_parm_pert=var_per_dict_stacked,
                               config=build_da_config(args),

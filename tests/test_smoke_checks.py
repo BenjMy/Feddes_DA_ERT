@@ -53,3 +53,34 @@ def test_parm_keys_and_update_order():
 def test_cli_defaults():
     args = smoke.get_cmd([])
     assert (args.study, args.sc, args.nens, args.open_loop) == ("test", 1, 2, False)
+
+
+def _log(tmp_path):
+    log = pd.DataFrame([
+        dict(study="test", sc=1, nens=2, freq=6, openLoop=0, DAtype="enkf_dual_analysis", dataErr=100.0,
+             parallel=0, damping=1.0, datetime="2026-12-18 20:00", id=48),
+        dict(study="test", sc=1, nens=2, freq=6, openLoop=1, DAtype="enkf_dual_analysis", dataErr=100.0,
+             parallel=0, damping=1.0, datetime="2026-12-18 20:01", id=49),
+    ])
+    path = tmp_path / "simuDAlog.csv"
+    log.to_csv(path)
+    return str(path)
+
+
+def test_matching_project_id(tmp_path):
+    log = _log(tmp_path)
+    args = smoke.get_cmd([])
+    assert smoke.matching_project_id(args, False, log) == "48"
+    assert smoke.matching_project_id(args, True, log) == "49"
+    assert smoke.matching_project_id(smoke.get_cmd(["--nens", "4"]), False, log) is None
+
+
+def test_move_stale_project(tmp_path):
+    (tmp_path / "48" / "input").mkdir(parents=True)
+    (tmp_path / "48" / "input" / "parm").write_text("old")
+    dst = smoke.move_stale_project("48", str(tmp_path), stamp="T")
+    assert not (tmp_path / "48").exists()
+    assert (tmp_path / "_stale_T" / "48" / "input" / "parm").read_text() == "old"
+    assert dst.endswith("48")
+    assert smoke.move_stale_project("50", str(tmp_path)) is None
+    assert smoke.move_stale_project(None, str(tmp_path)) is None

@@ -9,7 +9,8 @@ reads the results back with ``results_io.load_results`` and checks them.
     python smoke_test_da.py --open-loop     # + the same run in open loop (parameters must not move)
     python smoke_test_da.py --check-only 12 # only check the results of an existing project id
 
-``simuDAlog.csv`` is restored after the run (``--keep-log`` keeps the new line). The DA
+A project folder left by a previous run with the same arguments is moved to
+``../data/_stale_<time>/`` first (nothing is deleted). ``simuDAlog.csv`` is restored after the run (``--keep-log`` keeps the new line). The DA
 project is written in ``../data/<id>/`` as for any run. A report is written to
 ``smoke_test_report.json`` and the script exits with 1 if a check fails.
 """
@@ -156,6 +157,37 @@ def preflight(scenario, report):
     return report.ok
 
 
+def matching_project_id(args, open_loop, log_file=LOG):
+    """Project id that run_rhizo_withDA_paper.py uses for these arguments (None if new).
+
+    It reuses the id of the simuDAlog.csv line with the same arguments
+    (rhizo_tools.backup_simulog_DA), so its project folder can hold a previous run.
+    """
+    log = pd.read_csv(log_file, index_col=0)
+    sel = log[(log["study"] == args.study) & (log["sc"] == args.sc) & (log["nens"] == args.nens)
+              & (log["freq"] == args.freq) & (log["openLoop"] == int(open_loop))
+              & (log["DAtype"] == args.DAtype) & (log["dataErr"] == args.dataErr)
+              & (log["parallel"] == args.parallel) & (log["damping"] == 1.0)]
+    if sel.empty:
+        return None
+    return str(sel.sort_values("datetime")["id"].iloc[-1])
+
+
+def move_stale_project(idproject, path2prj=PATH2PRJ, stamp=None):
+    """Move ../data/<id> of a previous run aside (files written by an older pyCATHY or
+    numpy break the rerun). Nothing is deleted. Returns the new path or None."""
+    src = os.path.join(path2prj, str(idproject))
+    if idproject is None or not os.path.isdir(src):
+        return None
+    stamp = stamp or time.strftime("%Y%m%d-%H%M%S")
+    dst_dir = os.path.join(path2prj, f"_stale_{stamp}")
+    os.makedirs(dst_dir, exist_ok=True)
+    dst = os.path.join(dst_dir, str(idproject))
+    shutil.move(src, dst)
+    print(f"previous project {src} moved to {dst}")
+    return dst
+
+
 def run_da(args, open_loop, report):
     """Run run_rhizo_withDA_paper.py; return the project id (from simuDAlog.csv)."""
     cmd = [sys.executable, "run_rhizo_withDA_paper.py",
@@ -163,6 +195,9 @@ def run_da(args, open_loop, report):
            "-freq", str(args.freq), "-openLoop", str(int(open_loop)), "-DAtype", args.DAtype,
            "-dataErr", str(args.dataErr), "-parallel", str(args.parallel)]
     label = "open loop" if open_loop else "DA"
+    moved = move_stale_project(matching_project_id(args, open_loop))
+    if moved:
+        report.check(f"{label}: previous project moved aside", True, moved)
     print(f"\n=== {label}: {' '.join(cmd)}")
     t0 = time.time()
     log_file = os.path.join(HERE, f"smoke_test_{'OL' if open_loop else 'DA'}.log")
@@ -170,14 +205,10 @@ def run_da(args, open_loop, report):
         proc = subprocess.run(cmd, cwd=HERE, stdout=f, stderr=subprocess.STDOUT, timeout=args.timeout)
     report.check(f"{label}: run finished", proc.returncode == 0,
                  f"exit {proc.returncode} after {time.time() - t0:.0f} s, log {log_file}")
-    log = pd.read_csv(LOG, index_col=0)
-    sel = log[(log["study"] == args.study) & (log["sc"] == args.sc) & (log["nens"] == args.nens)
-              & (log["freq"] == args.freq) & (log["openLoop"] == int(open_loop))
-              & (log["DAtype"] == args.DAtype)]
-    if sel.empty:
+    idproject = matching_project_id(args, open_loop)
+    if idproject is None:
         report.check(f"{label}: project id in simuDAlog.csv", False)
-        return None
-    return str(sel.sort_values("datetime")["id"].iloc[-1])
+    return idproject
 
 
 def load_project(idproject):

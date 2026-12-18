@@ -87,3 +87,46 @@ def test_times_are_written_as_plain_numbers():
     assert str(rhizo_tools.as_python_numbers(t[-1])) == "7200"
     assert [str(v) for v in rhizo_tools.as_python_numbers(t)] == ["0", "3600", "7200"]
     assert str(rhizo_tools.as_python_numbers(np.float64(0.5))) == "0.5"
+
+
+def test_expand_update_names():
+    import rhizo_tools
+
+    pert = [{"type_parm": k} for k in ("ic", "ZROOT0", "ZROOT1", "PCREF0", "PZ")]
+    out = rhizo_tools.expand_update_names(["St. var.", "ZROOT", "PCREF", "PZ"], pert)
+    assert out == ["St. var.", "ZROOT0", "ZROOT1", "PCREF0", "PZ"]
+    # unknown names are kept, for pyCATHY's check to report them
+    assert rhizo_tools.expand_update_names(["Ks"], pert) == ["Ks"]
+    # a name with other digits is not a match (ZROOT -> not ZROOTX, PCREF -> not PCREF0b)
+    assert rhizo_tools.expand_update_names(["ZROOT"], [{"type_parm": "ZROOTX"}]) == ["ZROOT"]
+
+
+def test_perturbate_scenario_maps_and_checks(monkeypatch):
+    import rhizo_tools
+    from pyCATHY.DA import perturbate
+    from pyCATHY.DA.scenario import ScenarioError
+    from rhizo_scenarii.DA_scenarii_paper import load_scenario
+
+    seen = {}
+
+    def fake_perturbate(simu, scenario, nens, **kw):
+        seen["update"] = scenario["listUpdateParm"]
+        return [{"type_parm": k} for k in ("ic", "ZROOT0", "PCREF0")]
+
+    monkeypatch.setattr(perturbate, "perturbate", fake_perturbate)
+    scenario = load_scenario("test")["uniroot_ic_PCREF_ZROOT_noise5"]
+    _, upd = rhizo_tools.perturbate_scenario(None, scenario, 2)
+    assert upd == ["St. var.", "ZROOT0", "PCREF0"]
+    assert seen["update"] == ["St. var."]
+    assert scenario["listUpdateParm"] == ["St. var.", "ZROOT", "PCREF"]  # scenario not modified
+
+    with pytest.raises(ScenarioError):
+        rhizo_tools.perturbate_scenario(None, {**scenario, "listUpdateParm": ["St. var.", "Ks"]}, 2)
+
+
+def test_run_script_uses_mapped_names():
+    src = open(os.path.join(LIB, "run_rhizo_withDA_paper.py")).read()
+    assert "rhizo_tools.perturbate_scenario(" in src
+    call = _run_da_call()
+    kw = {k.arg: k.value for k in call.keywords}
+    assert isinstance(kw["list_parm2update"], ast.Name) and kw["list_parm2update"].id == "list_parm2update"

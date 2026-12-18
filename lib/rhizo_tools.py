@@ -864,6 +864,48 @@ def as_python_numbers(x):
     return np.asarray(x).tolist()
 
 
+STATE_UPDATE = 'St. var.'
+
+
+def expand_update_names(list_update, list_pert):
+    """Names of listUpdateParm as the keys pyCATHY really builds.
+
+    The paper scenarios list 'ZROOT', 'PCREF' ...; pyCATHY now builds one key per
+    vegetation class ('ZROOT0', 'ZROOT1' ...) and refuses names that were not built.
+    A name that is not a built key is replaced by all the built keys '<name><digits>'
+    (left as is when there is none, so that pyCATHY's check reports it).
+    """
+    built = [e['type_parm'] for e in list_pert]
+    out = []
+    for name in list_update:
+        if STATE_UPDATE in str(name) or name in built:
+            matches = [name]
+        else:
+            matches = [b for b in built
+                       if b.startswith(name) and b[len(name):].isdigit()] or [name]
+        out.extend(m for m in matches if m not in out)
+    return out
+
+
+def perturbate_scenario(simu, scenario, nens, **kwargs):
+    """`perturbate.perturbate` for a paper scenario.
+
+    Returns (list_pert, list_parm2update), listUpdateParm being mapped to the
+    built keys (see expand_update_names) and then checked by pyCATHY.
+    """
+    from pyCATHY.DA import perturbate
+    from pyCATHY.DA.scenario import check_update_parameters
+
+    list_update = list(scenario.get('listUpdateParm', [STATE_UPDATE]))
+    # build without the name check (done below, on the mapped names)
+    list_pert = perturbate.perturbate(simu,
+                                      {**scenario, 'listUpdateParm': [STATE_UPDATE]},
+                                      nens, **kwargs)
+    list_parm2update = expand_update_names(list_update, list_pert)
+    check_update_parameters(list_pert, list_parm2update)
+    return list_pert, list_parm2update
+
+
 def make_mesh(simu):
     # print('!!!!!!!!make_mesh is redundant with make_mesh defined in the class! this should only be temporary!!!!!!!!')
     

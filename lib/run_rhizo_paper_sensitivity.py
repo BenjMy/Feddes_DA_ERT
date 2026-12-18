@@ -7,6 +7,7 @@ Rhizotron and Feddes parameters
 from pyCATHY.cathy_tools import subprocess_run_multi
 from pyCATHY.importers import cathy_outputs as out_CT
 from pyCATHY.DA import perturbate
+import rhizo_tools
 from pyCATHY.DA.perturbate import perturbate_parm
 
 
@@ -114,11 +115,12 @@ simu_sens.soil = solution_parm['soil']
 simu_sens.update_veg_map()
 simu_sens.update_soil(PMIN=-1e35)
 
-list_pert = perturbate.perturbate(simu_sens, 
-                                  scenario, 
-                                  # log_simu['nens'][id_model]
-                                  nens
-                                  )
+# ZROOT/PCREF ... of the scenario -> the keys pyCATHY builds (ZROOT0 ...)
+list_pert, _ = rhizo_tools.perturbate_scenario(simu_sens, 
+                                               scenario, 
+                                               # log_simu['nens'][id_model]
+                                               nens
+                                               )
 
 
 var_per_dict_stacked = {}
