@@ -41,7 +41,7 @@ def get_cmd(argv=None):
     p.add_argument("--freq", type=int, default=6, help="use one ERT survey out of freq")
     p.add_argument("--DAtype", default="enkf_dual_analysis")
     p.add_argument("--dataErr", type=float, default=100)
-    p.add_argument("--parallel", type=int, default=0)
+    p.add_argument("--parallel", type=int, default=1, help="pyCATHY maps ERT only with parallel=True")
     p.add_argument("--open-loop", action="store_true", help="also run (and check) the open loop")
     p.add_argument("--keep-log", action="store_true", help="keep the new lines of simuDAlog.csv")
     p.add_argument("--timeout", type=float, default=6 * 3600, help="seconds per run")

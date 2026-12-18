@@ -58,9 +58,9 @@ def test_cli_defaults():
 def _log(tmp_path):
     log = pd.DataFrame([
         dict(study="test", sc=1, nens=2, freq=6, openLoop=0, DAtype="enkf_dual_analysis", dataErr=100.0,
-             parallel=0, damping=1.0, datetime="2026-12-18 20:00", id=48),
+             parallel=1, damping=1.0, datetime="2026-12-18 20:00", id=48),
         dict(study="test", sc=1, nens=2, freq=6, openLoop=1, DAtype="enkf_dual_analysis", dataErr=100.0,
-             parallel=0, damping=1.0, datetime="2026-12-18 20:01", id=49),
+             parallel=1, damping=1.0, datetime="2026-12-18 20:01", id=49),
     ])
     path = tmp_path / "simuDAlog.csv"
     log.to_csv(path)

@@ -131,6 +131,10 @@ if __name__ == '__main__':
     NENS = int(args.nens) #128 128*2
     open_loop_run = bool(args.openLoop)
     parallel = bool(args.parallel)
+    if not parallel:
+        # pyCATHY maps ERT observations only with parallel=True (no serial ERT path any more)
+        print('WARNING: -parallel 0 is not supported with ERT observations: running with parallel=True')
+        parallel = True
     DA_type = args.DAtype
     prj_name = list(scenarii)[Snb] 
     
