@@ -989,7 +989,8 @@ def update_rhizo_inputs_from_solution(simu_DA, nb_of_days,solution,**kwargs):
     # the veg map is checked against the DEM on disk: write it AFTER the DEM
     # (as in rhizo_ref_scenario_paper.py), not before (default 20x20 DEM)
     veg_map = solution['veg_map'] 
-    simu_DA.update_veg_map(indice_veg=veg_map)
+    simu_DA.update_veg_map(indice_veg=veg_map,
+                           maxveg=int(np.max(veg_map)))  # MAXVEG is sticky in pyCATHY
     
     #%%
     simu_DA.run_preprocessor(verbose=True,
@@ -1105,7 +1106,8 @@ def update_rhizo_inputs_from_solution(simu_DA, nb_of_days,solution,**kwargs):
     #     veg_map[:,[4,5]]=5
         
         
-    simu_DA.update_veg_map(indice_veg=veg_map, show=True)
+    simu_DA.update_veg_map(indice_veg=veg_map, show=True,
+                           maxveg=int(np.max(veg_map)))
     
     """The choice of PMIN conditionne the switching condition"""
     

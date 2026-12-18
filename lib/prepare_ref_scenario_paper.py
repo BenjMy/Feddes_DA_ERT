@@ -127,7 +127,8 @@ def update_inputs_ref_model(simu,time_of_interest,sc,values,
                     'ZROOT':ZROOT,'PZ':PZ,
                     'OMGC':OMGC}
     
-    simu.update_veg_map(indice_veg=veg_map, show=True)
+    simu.update_veg_map(indice_veg=veg_map, show=True,
+                         maxveg=int(np.max(veg_map)))  # MAXVEG is sticky in pyCATHY
     # cplt.indice_veg_plot(veg_map)
     sc['veg_map'] = veg_map
     
