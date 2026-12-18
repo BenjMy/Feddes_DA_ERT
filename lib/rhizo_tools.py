@@ -910,9 +910,6 @@ def update_rhizo_inputs_from_solution(simu_DA, nb_of_days,solution,**kwargs):
     zr=list((np.ones(len(zb)))/(nstr))
     
     # sum(zr)
-    veg_map = solution['veg_map'] 
-    simu_DA.update_veg_map(indice_veg=veg_map)
-
     simu_DA.update_prepo_inputs(delta_x=dx,delta_y=0.003, DEM=dem_synth,
                               # N=np.shape(dem_synth)[0],
                               # M=np.shape(dem_synth)[1],
@@ -920,6 +917,11 @@ def update_rhizo_inputs_from_solution(simu_DA, nb_of_days,solution,**kwargs):
                               nstr=nstr, zratio=zr,  base=max(zb),
                               dr=dx,
                               show=True)
+
+    # the veg map is checked against the DEM on disk: write it AFTER the DEM
+    # (as in rhizo_ref_scenario_paper.py), not before (default 20x20 DEM)
+    veg_map = solution['veg_map'] 
+    simu_DA.update_veg_map(indice_veg=veg_map)
     
     #%%
     simu_DA.run_preprocessor(verbose=True,
