@@ -5,3 +5,4 @@ __pycache__/
 lib/smoke_test_*.log
 lib/smoke_test_report.json
 lib/simuDAlog.csv.smoke_backup
+*.egg-info/

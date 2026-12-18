@@ -154,9 +154,11 @@ def update_inputs_ref_model(simu,time_of_interest,sc,values,
     
     #%%
     # """The choice of PMIN conditionne the switching condition"""
+    # pyCATHY reads FP_map[col].loc[iveg]: pass a table indexed by veg class 1..n
+    from rhizo_tools import feddes_table
     simu.update_soil(PMIN=pmin,
                       SPP_map=SoilPhysProp,
-                      FP_map=FeddesParam,
+                      FP_map=feddes_table(FeddesParam),
                       verbose=True)
     #%%
     
