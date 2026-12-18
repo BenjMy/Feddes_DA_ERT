@@ -153,7 +153,8 @@ if __name__ == '__main__':
     """We initiate a CATHY object; if the the CATHY src files are not included within the 'path2prj', 
     they are automatically fetched from the gitbucket (If the notebook is initiate locally with an internet connection)"""
     
-    times = list(np.arange(0,solution_parm['nb_of_days']*86400,solution_parm['delta_t']))
+    # plain Python numbers (numpy scalars end up as 'np.int64(...)' in CATHY input files)
+    times = np.arange(0,solution_parm['nb_of_days']*86400,solution_parm['delta_t']).tolist()
     simu_time_max = times[-1]+1
     
     #%% ERT settings

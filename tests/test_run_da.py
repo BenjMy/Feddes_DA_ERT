@@ -78,3 +78,12 @@ def test_open_loop_has_huge_error():
     stub = _Stub()
     _, _, cov = make_data_cov(stub, _ert_obs(run.obs_data_err(100, open_loop=True)), diagonal=True)
     assert np.all(np.isfinite(cov[0])) and np.all(cov[0] > 1e100)
+
+
+def test_times_are_written_as_plain_numbers():
+    import rhizo_tools
+
+    t = np.arange(0, 3 * 3600, 3600)
+    assert str(rhizo_tools.as_python_numbers(t[-1])) == "7200"
+    assert [str(v) for v in rhizo_tools.as_python_numbers(t)] == ["0", "3600", "7200"]
+    assert str(rhizo_tools.as_python_numbers(np.float64(0.5))) == "0.5"

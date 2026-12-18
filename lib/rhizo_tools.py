@@ -556,8 +556,8 @@ class rhizotron(object):
                             )
         
         simu.update_parm(
-                            TIMPRTi=time_of_interest,
-                            TMAX=time_of_interest[-1],
+                            TIMPRTi=as_python_numbers(time_of_interest),
+                            TMAX=as_python_numbers(time_of_interest[-1]),
                             IPRT1=2,
                             # NODVP=nodes_vp,
                             # NUMVP=len(nodes_vp)
@@ -855,6 +855,15 @@ def ETp_synth(workdir,project_name,dict_ETp,show=False,**kwargs):
 
         
 
+def as_python_numbers(x):
+    """Plain Python number(s) from numpy scalars / arrays / lists.
+
+    pyCATHY writes the parm file with str(): with numpy >= 2 a numpy scalar is
+    written as e.g. 'np.int64(255600)', which CATHY cannot read.
+    """
+    return np.asarray(x).tolist()
+
+
 def make_mesh(simu):
     # print('!!!!!!!!make_mesh is redundant with make_mesh defined in the class! this should only be temporary!!!!!!!!')
     
@@ -1062,8 +1071,8 @@ def update_rhizo_inputs_from_solution(simu_DA, nb_of_days,solution,**kwargs):
     
     # df_SPP, df_FP = simu_DA.read_inputs('soil')
 
-    simu_DA.update_parm(TIMPRTi=time_of_interest,
-                        TMAX=time_of_interest[-1],
+    simu_DA.update_parm(TIMPRTi=as_python_numbers(time_of_interest),
+                        TMAX=as_python_numbers(time_of_interest[-1]),
                         IPRT1=2)
     
 
