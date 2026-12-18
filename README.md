@@ -30,6 +30,22 @@ conda env update --file environment.yml --prune
   the DA and frozen in open loop, RMSE table) and writes `smoke_test_report.json`.
   `simuDAlog.csv` is restored afterwards (`--keep-log` to keep the lines).
 
+### Studies (`pip install -e ".[study]"`: da_diagnostics, SALib)
+
+* **Ensemble size** (`lib/ensemble_size_study.py`): grid of N x seeds (+ open loops) of
+  `run_rhizo_withDA_paper.py`, resumable; scores against the reference (rmse, spread/skill,
+  coverage and CRPS of psi and sw from `da_diagnostics.scores`, parameter error in prior sd,
+  posterior/prior sd, ERT RMSE, rejections, wall time) and the smallest N not worse than the
+  largest N on any score (`da_diagnostics.compare.decide`, >= 3 paired seeds; fewer seeds:
+  indicative, within `--tol`). Start with `--dry-run` for the grid and an estimated time.
+  Outputs in `../data/ensemble_size/<study>_sc<sc>/` (metrics.csv, summary.md, ensemble_size.png).
+* **Morris sensitivity** (`lib/sensitivity_morris.py`, replaces `run_rhizo_paper_sensitivity.py`):
+  Feddes parameters + ic, bounds nominal +/- 2 sd of the scenario clipped to `per_bounds`, one
+  CATHY run per sample (resumable), misfit on `--target sw|psi|ert` (ert = Archie + pyGIMLi
+  forward of every sample). Outputs in `../data/sensitivity/morris_<ref>_T<n>/`.
+* `run_rhizo_withDA_paper.py -seed n` seeds the prior sampling (once, before all parameters:
+  it was re-seeded per parameter, which gave every parameter the same normal draws) and the DA.
+
 ### Changes for the current pyCATHY (DA branch)
 
 * DA options go through `pyCATHY.DA.analysis.DAConfig` (`config=` of `run_DA_sequential`):

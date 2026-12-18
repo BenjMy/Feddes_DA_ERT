@@ -26,6 +26,12 @@ dependencies = [
 
 [project.optional-dependencies]
 test = ["pytest"]
+# ensemble_size_study.py (scores) and sensitivity_morris.py
+study = [
+    "da_diagnostics @ git+https://github.com/BenjMy/da_diagnostics@main",
+    "SALib",
+    "tabulate",
+]
 
 [tool.setuptools]
 # the scripts in lib/ are run from lib/ (they import each other by name): nothing to package

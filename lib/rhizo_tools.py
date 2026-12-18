@@ -1353,6 +1353,9 @@ def backup_simulog_DA(DAinputs,scenarii, Snb):
 
     # check if already exist
     cols2check = list(DAinputs.keys())
+    for c in cols2check:  # new CLI options (e.g. seed): old lines have no value, so never match
+        if c not in results_df.columns:
+            results_df[c] = np.nan
     values = results_df_new[cols2check].values
     print((results_df[cols2check] == values).T)    
     matching_index = results_df.index[(results_df[cols2check] == values).all(axis=1)].tolist()

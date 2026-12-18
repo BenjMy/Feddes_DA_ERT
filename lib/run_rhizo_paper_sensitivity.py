@@ -2,6 +2,9 @@
 Sensitivity analysis
 =====================
 
+SUPERSEDED by sensitivity_morris.py (bounds from the scenario, ic applied, sw / psi / ERT
+targets, resumable runs). Kept for the record of the 2023 paper runs.
+
 Rhizotron and Feddes parameters
 """
 from pyCATHY.cathy_tools import subprocess_run_multi

@@ -68,7 +68,7 @@ def test_pycathy_names_exist(script):
 
 def test_no_removed_api_left():
     """Names removed from pyCATHY must not be called any more."""
-    removed = ("load_pickle_backup", "open_loop_run=", "damping=args", "in_CT.read_grid3d")
+    removed = ("load_pickle_backup", "open_loop_run=", "in_CT.read_grid3d")  # damping: see test_run_da
     hits = [
         f"{p.name}:{i}: {line.strip()}"
         for p in SCRIPTS

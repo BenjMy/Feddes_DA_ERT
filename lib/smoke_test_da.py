@@ -42,6 +42,7 @@ def get_cmd(argv=None):
     p.add_argument("--DAtype", default="enkf_dual_analysis")
     p.add_argument("--dataErr", type=float, default=100)
     p.add_argument("--parallel", type=int, default=1, help="pyCATHY maps ERT only with parallel=True")
+    p.add_argument("--seed", type=int, default=1)
     p.add_argument("--open-loop", action="store_true", help="also run (and check) the open loop")
     p.add_argument("--keep-log", action="store_true", help="keep the new lines of simuDAlog.csv")
     p.add_argument("--timeout", type=float, default=6 * 3600, help="seconds per run")
@@ -168,6 +169,8 @@ def matching_project_id(args, open_loop, log_file=LOG):
               & (log["freq"] == args.freq) & (log["openLoop"] == int(open_loop))
               & (log["DAtype"] == args.DAtype) & (log["dataErr"] == args.dataErr)
               & (log["parallel"] == args.parallel) & (log["damping"] == 1.0)]
+    if "seed" in log.columns:
+        sel = sel[sel["seed"] == getattr(args, "seed", 1)]
     if sel.empty:
         return None
     return str(sel.sort_values("datetime")["id"].iloc[-1])
@@ -193,7 +196,7 @@ def run_da(args, open_loop, report):
     cmd = [sys.executable, "run_rhizo_withDA_paper.py",
            "-study", args.study, "-sc", str(args.sc), "-nens", str(args.nens),
            "-freq", str(args.freq), "-openLoop", str(int(open_loop)), "-DAtype", args.DAtype,
-           "-dataErr", str(args.dataErr), "-parallel", str(args.parallel)]
+           "-dataErr", str(args.dataErr), "-parallel", str(args.parallel), "-seed", str(args.seed)]
     label = "open loop" if open_loop else "DA"
     moved = move_stale_project(matching_project_id(args, open_loop))
     if moved:

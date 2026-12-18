@@ -42,7 +42,7 @@ def obs_data_err(data_err_variance, open_loop=False):
     return float(np.sqrt(data_err_variance))
 
 
-def build_da_config(args, seed=1):
+def build_da_config(args, seed=None):
     """DA options of the run (pyCATHY `DAConfig`, new pyCATHY defaults otherwise).
 
     `-damping` was passed as `alpha` (inflation) to the analysis by the old pyCATHY;
@@ -52,7 +52,7 @@ def build_da_config(args, seed=1):
     return DAConfig(
         inflation=args.damping,
         threshold_rejected=80,
-        seed=seed,
+        seed=getattr(args, 'seed', 1) if seed is None else seed,
     )
 
 
@@ -100,6 +100,9 @@ def get_cmd(argv=None):
                         )
     parser.add_argument('-parallel',type=int, 
                         help='parallel computing',
+                        default=1)
+    parser.add_argument('-seed',type=int,
+                        help='seed of the prior sampling and of the DA (DAConfig.seed)',
                         default=1)
     # parser.add_argument('-DAtype',type=str, help='Type of DA',default='enkf_analysis_inflation')
     # parser.add_argument('-DAtype',type=str, help='Type of DA',default='pf')
@@ -321,9 +324,10 @@ if __name__ == '__main__':
     
     #%%
     var_per_dict_stacked = {}
+    # seed ONCE before sampling all parameters: re-seeding inside the loop gave every
+    # parameter the same standard-normal draws (perfectly correlated prior)
+    np.random.seed(args.seed)
     for dp in list_pert:
-        
-        np.random.seed(1)
         
         # need to call perturbate_var as many times as variable to perturbate
         # return a dict merging all variable perturbate to parse into prepare_DA
