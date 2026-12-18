@@ -130,3 +130,17 @@ def test_run_script_uses_mapped_names():
     call = _run_da_call()
     kw = {k.arg: k.value for k in call.keywords}
     assert isinstance(kw["list_parm2update"], ast.Name) and kw["list_parm2update"].id == "list_parm2update"
+
+
+def test_feddes_table_is_a_dataframe_updatable_by_position():
+    import pandas as pd
+    import rhizo_tools
+    from pyCATHY.DA.param_tables import _set_feddes_value
+
+    fp = {"PCANA": [0.0], "PCREF": [-4.0], "PCWLT": -80, "ZROOT": [0.4, 0.2], "PZ": [1.0], "OMGC": [1.0]}
+    table = rhizo_tools.feddes_table(fp)
+    assert isinstance(table, pd.DataFrame)
+    assert list(table.index) == [1, 2] and table.index.name == "Veg nb"
+    assert table["PCWLT"].tolist() == [-80, -80]
+    _set_feddes_value(table, "ZROOT", 1, 0.3)
+    assert table["ZROOT"].tolist() == [0.4, 0.3]

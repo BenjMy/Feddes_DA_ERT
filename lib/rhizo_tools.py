@@ -864,6 +864,23 @@ def as_python_numbers(x):
     return np.asarray(x).tolist()
 
 
+def feddes_table(feddes_param):
+    """Feddes parameters (dict of one value or one list per vegetation class) as the
+    table pyCATHY uses (rows = vegetation classes 1..n, 'Veg nb').
+
+    The DA updates the table in place by row position (param_tables._set_feddes_value),
+    which fails on a dict.
+    """
+    cols = {k: list(np.atleast_1d(as_python_numbers(v))) for k, v in feddes_param.items()}
+    nveg = max(len(v) for v in cols.values())
+    for k, v in cols.items():
+        if len(v) == 1 and nveg > 1:
+            cols[k] = v * nveg
+    table = pd.DataFrame(cols, index=np.arange(1, nveg + 1))
+    table.index.name = 'Veg nb'
+    return table
+
+
 STATE_UPDATE = 'St. var.'
 
 
@@ -1107,7 +1124,7 @@ def update_rhizo_inputs_from_solution(simu_DA, nb_of_days,solution,**kwargs):
 
     simu_DA.update_soil(  PMIN=pmin,
                           SPP_map=SoilPhysProp,
-                          FP_map=FeddesParam,
+                          FP_map=feddes_table(FeddesParam),
                           verbose=True
                         )
     
