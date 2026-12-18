@@ -24,6 +24,12 @@ conda env update --file environment.yml --prune
 
 * Tests (no CATHY / pyGIMLi run, pyCATHY must be installed): `pytest`
 
+* Smoke test on the workstation (CATHY + pyGIMLi, 2 members, study `test`): from `lib/`,
+  `python smoke_test_da.py --open-loop`. It runs the DA and the open loop, reads the results
+  back with `load_results`, checks them (ensemble size, finite states, parameters updated by
+  the DA and frozen in open loop, RMSE table) and writes `smoke_test_report.json`.
+  `simuDAlog.csv` is restored afterwards (`--keep-log` to keep the lines).
+
 ### Changes for the current pyCATHY (DA branch)
 
 * DA options go through `pyCATHY.DA.analysis.DAConfig` (`config=` of `run_DA_sequential`):
