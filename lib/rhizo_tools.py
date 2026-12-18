@@ -372,7 +372,10 @@ class rhizotron(object):
         simu.run_processor(IPRT1=3,
                            TRAFLAG=0,
                            verbose=False)
-        self.grid = in_CT.read_grid3d(simu.project_name)
+        # read_grid3d lives in cathy_outputs and takes the path of output/grid3d
+        self.grid = out_CT.read_grid3d(os.path.join(simu.workdir,
+                                                    simu.project_name,
+                                                    'output', 'grid3d'))
         
         pass
     

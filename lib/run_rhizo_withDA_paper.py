@@ -7,10 +7,11 @@ import numpy as np
 import rhizo_tools
 from pyCATHY.DA.cathy_DA import DA
 from pyCATHY.DA import perturbate
-from pyCATHY.DA.cathy_DA import dictObs_2pd
+from pyCATHY.cathy_utils import dictObs_2pd
 from pyCATHY.DA.perturbate import perturbate_parm
+from pyCATHY.DA.analysis import DAConfig
 
-from pyCATHY.DA.observations import read_observations, prepare_observations, make_data_cov
+from pyCATHY.DA.observations import read_observations, make_data_cov
 import pandas as pd
     
 #%%
@@ -23,7 +24,39 @@ import argparse
 from rhizo_scenarii.DA_scenarii_paper import load_scenario 
 
 
-def get_cmd():
+# Open loop: no analysis is skipped any more by a flag (`open_loop_run` is not read by
+# pyCATHY). As in the other ERT-DA studies, the open loop is the same run with a huge
+# observation error, so that the analysis leaves the ensemble unchanged.
+OPEN_LOOP_DATA_ERR = 1e99
+
+
+def obs_data_err(data_err_variance, open_loop=False):
+    """Standard deviation (Ohm.m) given to `read_observations` for the ERT data.
+
+    `-dataErr` keeps the meaning it had for the 2023 runs (and in simuDAlog.csv): the
+    VARIANCE put on the diagonal of R (old pyCATHY: R = diag(data_err)). pyCATHY now
+    reads `data_err` as a standard deviation (R = diag(data_err**2)), hence the sqrt.
+    """
+    if open_loop:
+        return OPEN_LOOP_DATA_ERR
+    return float(np.sqrt(data_err_variance))
+
+
+def build_da_config(args, seed=1):
+    """DA options of the run (pyCATHY `DAConfig`, new pyCATHY defaults otherwise).
+
+    `-damping` was passed as `alpha` (inflation) to the analysis by the old pyCATHY;
+    it is now `DAConfig.inflation`. Note that pyCATHY ignores it for
+    `enkf_dual_analysis` (it already did not use it as an inflation there).
+    """
+    return DAConfig(
+        inflation=args.damping,
+        threshold_rejected=80,
+        seed=seed,
+    )
+
+
+def get_cmd(argv=None):
     parser = argparse.ArgumentParser(description='Process')
     # parser.add_argument('sc', type=int, help='scenario nb')
     #  #Feddes_irr, ref_scenario_irr_het_soil_f5, hetsoil_irr, Archie_Pert_scenarii, freq
@@ -72,7 +105,7 @@ def get_cmd():
     # parser.add_argument('-DAtype',type=str, help='Type of DA',default='pf')
 
 
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     return(args)
 
@@ -236,7 +269,7 @@ if __name__ == '__main__':
                                         data_measure,
                                         filename, 
                                         data_type = 'ERT', 
-                                        data_err = args.dataErr, # instrumental error
+                                        data_err = obs_data_err(args.dataErr, open_loop_run), # std (Ohm.m)
                                         show=True,
                                         tA=tt,
                                         obs_cov_type='data_err', #data_err
@@ -246,12 +279,12 @@ if __name__ == '__main__':
         
 
     data_measure_df = dictObs_2pd(data_measure) 
-    data_cov_stacked_times = [] # need to define covariance matrice for each assimilation times
-    for i, tt in enumerate(time_sampled):
-        data_cov = data_measure_df['data_cov'].iloc[i]
-        data_cov_stacked_times.append(data_cov)
-        
-    simu_DA.stacked_data_cov = data_cov_stacked_times
+    # one (diagonal) data covariance per assimilation time, stored in simu_DA.stacked_data_cov
+    _, _, data_cov_stacked_times = make_data_cov(simu_DA,
+                                                 data_measure,
+                                                 list_assimilated_obs='all',
+                                                 diagonal=True,
+                                                 )
     # np.shape(simu_DA.stacked_data_cov[0])[0]
     
     # data_cov = np.diag(1 / abs(dict_obs["data"]["recipError"].to_numpy()))
@@ -261,7 +294,7 @@ if __name__ == '__main__':
     # data_measure_df.loc[data_measure_df.index[10]]['data']['rhoa'].std()
     # data_measure_df.loc[data_measure_df.index[20]]['data']['rhoa'].std()
 
-    data_measure_df['data'][0]
+    data_measure_df['data'].iloc[0]
     
     #%%
     
@@ -323,6 +356,9 @@ if __name__ == '__main__':
     # parallel = 0
     # print(os.getcwd())
     # os.chdir(simu_DA.workdir)
+    # DA options go through config=DAConfig(...): `damping`, `open_loop_run` and
+    # `threshold_rejected` are no longer keyword arguments of run_DA_sequential
+    # (the open loop is selected through the observation error, see obs_data_err)
     simu_DA.run_DA_sequential(
                               TRAFLAG=0,
                               DTMIN=1e2,
@@ -331,11 +367,9 @@ if __name__ == '__main__':
                               dict_obs= data_measure,
                               list_assimilated_obs='all', # default
                               list_parm2update=scenarii[list(scenarii)[Snb]]['listUpdateParm'],
-                              DA_type=DA_type, #'pf_analysis', # default
+                              DA_type=DA_type, #'pf', # default
                               dict_parm_pert=var_per_dict_stacked,
-                              open_loop_run=open_loop_run,
-                              threshold_rejected=80,
-                              damping=args.damping                    
+                              config=build_da_config(args),
                               )
     
     

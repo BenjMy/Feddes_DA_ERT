@@ -1,6 +1,35 @@
 [build-system]
 requires = [
-    "setuptools>=42",
+    "setuptools>=61",
     "wheel"
 ]
-build-backend = "setuptools.build_meta" 
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "feddes-da-ert"
+version = "0.1.0"
+description = "ERT data assimilation of a rhizotron experiment with CATHY (Mary et al., 2023, WRR)"
+readme = "README.md"
+license = {file = "LICENSE"}
+authors = [{name = "B. Mary"}]
+requires-python = ">=3.10"
+dependencies = [
+    # pyCATHY main (includes the DA branch feature/eta-assimilation-improvements, PR 40)
+    "pycathy-wrapper @ git+https://github.com/BenjMy/pycathy_wrapper@main",
+    "numpy",
+    "pandas",
+    "matplotlib",
+    "pyvista",
+    "seaborn",
+    "resipy",
+]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[tool.setuptools]
+# the scripts in lib/ are run from lib/ (they import each other by name): nothing to package
+packages = []
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

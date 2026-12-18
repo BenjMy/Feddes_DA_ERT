@@ -66,8 +66,10 @@ import numpy as np
 import matplotlib.pyplot as plt
 from pyCATHY.DA.cathy_DA import DA
 from pyCATHY.DA import perturbate
-from pyCATHY.DA.cathy_DA import perturbate_parm, dictObs_2pd
-from pyCATHY.DA.observations import read_observations, prepare_observations, make_data_cov
+from pyCATHY.DA.perturbate import perturbate_parm
+from pyCATHY.cathy_utils import dictObs_2pd
+from pyCATHY.DA.observations import read_observations, make_data_cov
+from pyCATHY.DA.analysis import DAConfig
 
 
 # In[6]:
@@ -202,7 +204,7 @@ for i, tt in enumerate(time_sampled):
                                     data_measure,
                                     filename, 
                                     data_type = 'ERT', 
-                                    data_err = args.dataErr, # instrumental error
+                                    data_err = np.sqrt(args.dataErr), # std of the data error (Ohm.m); -dataErr is a variance
                                     show=True,
                                     tA=tt,
                                     obs_cov_type='data_err', #data_err
@@ -221,12 +223,10 @@ for i, tt in enumerate(time_sampled):
 
 
 data_measure_df = dictObs_2pd(data_measure) 
-data_cov_stacked_times = [] # need to define covariance matrice for each assimilation times
-for i, tt in enumerate(time_sampled):
-    data_cov = data_measure_df['data_cov'].iloc[i]
-    data_cov_stacked_times.append(data_cov)
-
-simu_DA.stacked_data_cov = data_cov_stacked_times
+# one (diagonal) covariance per assimilation time, stored in simu_DA.stacked_data_cov
+_, _, data_cov_stacked_times = make_data_cov(simu_DA, data_measure,
+                                             list_assimilated_obs='all',
+                                             diagonal=True)
 
 
 # ### 2.2 Perturbate 
@@ -308,8 +308,10 @@ simu_DA.set_Archie_parm(
 # Possible **optionnal** arguments are: 
 # - **parallel**: if True use multiple cores to run many realisations at the same time
 # - **DA_type**: type of data assimilation
-# - **threshold_rejected**: threshold above which the simulation stops (i.e. ensemble of rejected realisation too big)
-# - **damping**: add damping to inflate the covariance matrice
+# - **config**: a `pyCATHY.DA.analysis.DAConfig` holding the DA options, e.g.
+#   **threshold_rejected** (threshold above which the simulation stops, i.e. ensemble of
+#   rejected realisation too big) and **inflation** (the former `damping`).
+#   The open loop has no flag any more: run with a huge data error (e.g. 1e99).
 # 
 # 
 # ```{tip}
@@ -330,9 +332,8 @@ simu_DA.run_DA_sequential(
                               list_parm2update=scenarii[list(scenarii)[Snb]]['listUpdateParm'],
                               DA_type=DA_type, #'pf_analysis', # default
                               dict_parm_pert=var_per_dict_stacked,
-                              open_loop_run=open_loop_run,
-                              threshold_rejected=80,
-                              damping=args.damping                    
+                              config=DAConfig(inflation=args.damping,
+                                              threshold_rejected=80),
                             )
 
 
@@ -341,5 +342,5 @@ simu_DA.run_DA_sequential(
 # In[ ]:
 
 
-results = simu.load_pickle_backup()
+results = simu.load_backup()
 
