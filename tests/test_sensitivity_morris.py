@@ -1,5 +1,6 @@
 """sensitivity_morris: problem, samples, inputs, misfit and Morris analysis (no CATHY run)."""
 import numpy as np
+import pandas as pd
 import pytest
 
 pytest.importorskip("SALib")
@@ -82,3 +83,19 @@ def test_resume_marker(tmp_path):
 def test_dry_run(tmp_path, capsys):
     assert sm.main(["--dry-run", "--trajectories", "2", "--out", str(tmp_path)]) == 0
     assert "14 samples" in capsys.readouterr().out
+
+
+def test_zroot_upper_bound_is_clipped_above_the_column_bottom():
+    sc = {**SCEN, "per_bounds": None}
+    pb = sm.build_problem(sc, ["ZROOT"], k_sd=10, zroot_max=0.45)
+    assert pb["bounds"][0][1] == 0.45
+
+
+def test_folder_of_another_design_is_refused(tmp_path):
+    names = ["a", "b"]
+    x = np.arange(6.0).reshape(3, 2)
+    sm.check_same_design(str(tmp_path), x, names)  # empty folder: fine
+    pd.DataFrame(x, columns=names).to_csv(tmp_path / "morris_samples.csv")
+    sm.check_same_design(str(tmp_path), x, names)  # same design: fine
+    with pytest.raises(ValueError):
+        sm.check_same_design(str(tmp_path), x + 1, names)

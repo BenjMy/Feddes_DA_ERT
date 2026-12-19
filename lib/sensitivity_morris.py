@@ -45,6 +45,9 @@ def get_cmd(argv=None):
                    help="scenario giving the parameters, nominal values, sd and bounds")
     p.add_argument("--params", nargs="+", default=None, help="subset of the scenario's per_name")
     p.add_argument("--k-sd", type=float, default=2.0)
+    p.add_argument("--zroot-max", type=float, default=0.45,
+                   help="upper ZROOT bound (m): CATHY stops ('DECREASE ZROOT, TOO CLOSE TO THE "
+                        "BOTTOM') when the roots reach the bottom of the 0.5 m rhizotron column")
     p.add_argument("--trajectories", type=int, default=24)
     p.add_argument("--levels", type=int, default=6)
     p.add_argument("--target", choices=["sw", "psi", "ert"], default="sw")
@@ -60,8 +63,9 @@ def get_cmd(argv=None):
 # --------------------------------------------------------------------------- #
 # Problem and samples (pure: tested in tests/test_sensitivity_morris.py)
 # --------------------------------------------------------------------------- #
-def build_problem(scenario, params=None, k_sd=2.0):
-    """SALib problem from a scenario: bounds = nominal +/- k_sd * sd, clipped to per_bounds."""
+def build_problem(scenario, params=None, k_sd=2.0, zroot_max=None):
+    """SALib problem from a scenario: bounds = nominal +/- k_sd * sd, clipped to per_bounds
+    (and ZROOT to zroot_max, which must stay above the bottom of the column)."""
     names = list(scenario["per_name"])
     params = params or names
     unknown = [p for p in params if p not in names]
@@ -76,10 +80,24 @@ def build_problem(scenario, params=None, k_sd=2.0):
         if isinstance(b, dict):
             lo = max(lo, b.get("min", lo)) if b.get("min") is not None else lo
             hi = min(hi, b.get("max", hi)) if b.get("max") is not None else hi
+        if p == "ZROOT" and zroot_max is not None and hi > zroot_max:
+            print(f"warning: ZROOT upper bound {hi:g} clipped to {zroot_max:g} m")
+            hi = zroot_max
         if not lo < hi:
             raise ValueError(f"empty range for {p}: [{lo}, {hi}]")
         bounds.append([lo, hi])
     return {"num_vars": len(params), "names": list(params), "bounds": bounds, "groups": None}
+
+
+def check_same_design(out, samples, names):
+    """Refuse to reuse a folder whose finished runs belong to another Morris design
+    (other bounds, levels or seed): their outputs would be read as this design's."""
+    f = os.path.join(out, "morris_samples.csv")
+    if not os.path.isfile(f):
+        return
+    old = pd.read_csv(f, index_col=0)
+    if list(old.columns) != list(names) or old.shape != samples.shape or not np.allclose(old.values, samples):
+        raise ValueError(f"{out} holds runs of another Morris design: move it aside or pass --out")
 
 
 def sample(problem, trajectories, levels, seed=1):
@@ -277,7 +295,7 @@ def main(argv=None):
     from rhizo_scenarii.DA_scenarii_paper import load_scenario
 
     scenario = load_scenario(args.study)[args.scenario]
-    problem = build_problem(scenario, args.params, args.k_sd)
+    problem = build_problem(scenario, args.params, args.k_sd, args.zroot_max)
     out = args.out or os.path.join(PATH2PRJ, "sensitivity", f"morris_{args.ref}_T{args.trajectories}")
     os.makedirs(out, exist_ok=True)
     samples = sample(problem, args.trajectories, args.levels, args.seed)
@@ -285,6 +303,7 @@ def main(argv=None):
     print(f"{len(samples)} samples = {args.trajectories} trajectories x ({problem['num_vars']} + 1) CATHY runs")
     if args.dry_run:
         return 0
+    check_same_design(out, samples, problem["names"])
     with open(os.path.join(out, "problem.json"), "w") as f:
         json.dump({**problem, "args": vars(args)}, f, indent=2)
     pd.DataFrame(samples, columns=problem["names"]).rename_axis("sample").to_csv(
