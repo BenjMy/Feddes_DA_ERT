@@ -283,7 +283,9 @@ def ERT_fwd_modelling_ref(simu,sc,
                                                     sequenceERT_pg, 
                                                     meshERT_pg, 
                                                     res0=res0,
-                                                    noise_level=sc['noise_level_ERT'])
+                                                    noise_level=sc['noise_level_ERT'],
+                                                    # pyCATHY only reads fwdNoiseLevel (default 5 %)
+                                                    fwdNoiseLevel=sc['noise_level_ERT'])
         d = {'a':ERT_predicted['a'], 
               'b':ERT_predicted['b'], 
               'k':ERT_predicted['k'], 

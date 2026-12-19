@@ -255,6 +255,11 @@ def link_mesh_vtk(sample_path, ref_path):
     return dst
 
 
+# noise-free forwards (fwdNoiseLevel=0); "ERT" holds the earlier forwards with pyCATHY's
+# default 5 % noise (noise_level was ignored), which must not be reused
+ERT_DIR = "ERT_noise0"
+
+
 def read_rhoa(path, pg):
     """rhoa of a pyGIMLi data file, copied while the DataContainer is alive
     (np.asarray(pg.load(f)["rhoa"]) returns an empty array: the container is freed first)."""
@@ -266,8 +271,8 @@ def read_rhoa(path, pg):
 
 
 def ert_responses(args, paths, solution):
-    """ERT target: Archie + pyGIMLi forward of every sample (no noise), misfit to the reference data
-    weighted by the reference noise level. Workstation only (needs the vtk outputs of the samples)."""
+    """ERT target: noise-free Archie + pyGIMLi forward of every sample, misfit to the noise-free
+    forward of the reference (a copy in samples/reference), weighted by the reference noise level. Workstation only (needs the vtk outputs of the samples)."""
     import pygimli as pg
 
     from prepare_ref_scenario_paper import ERT_fwd_modelling_ref
@@ -286,22 +291,34 @@ def ert_responses(args, paths, solution):
     meta = {"data_type": "$ERT$", "forward_mesh_vtk_file": mesh_vtk, "data_format": "pygimli",
             "sequenceERT": os.path.join(path_inputs, "sequences", "ERT72.csv"), "instrument": "Syscal"}
     sc = {**solution, **meta, "pert_sigma_Archie": [0], "noise_level_ERT": 0}
+    files = [f"ER_predicted_sol_t{i}.data" for i in times]
     nodes_modif = None
+
+    def forward(project_path, out_ert):
+        """Noise-free ERT forward of one project (skipped when every time is already there)."""
+        nonlocal nodes_modif
+        simu = CATHY(dirName=os.path.dirname(project_path), prj_name=os.path.basename(project_path),
+                     notebook=False)
+        link_mesh_vtk(project_path, os.path.join(PATH2REF, args.ref))
+        if nodes_modif is None:  # same mesh for every sample: once
+            _, nodes_modif = rhizo_tools.adjust_mesh_positionning(simu, mesh_OUT=mesh_vtk)
+        sc["mesh_nodes_modif"] = nodes_modif
+        folder = os.path.join(out_ert, simu.project_name)
+        if not all(os.path.isfile(os.path.join(folder, f)) for f in files):
+            ERT_fwd_modelling_ref(simu, sc, times, path_inputs, out_ert, seq_pg, mesh_pg, None, metaERT=meta)
+        return [read_rhoa(os.path.join(folder, f), pg) for f in files]
+
+    # reference without noise too: the reference data carry one noise realisation that would
+    # add the same random term to every misfit. Forward a copy (the mapping writes into vtk/).
+    ref_copy = os.path.join(os.path.dirname(paths[0]), "reference")
+    if not os.path.isdir(ref_copy):
+        shutil.copytree(os.path.join(PATH2REF, args.ref), ref_copy)
+    obs = np.hstack(forward(ref_copy, os.path.join(ref_copy, ERT_DIR)))
     y = []
     for p in paths:
         try:
-            simu = CATHY(dirName=os.path.dirname(p), prj_name=os.path.basename(p), notebook=False)
-            link_mesh_vtk(p, os.path.join(PATH2REF, args.ref))
-            if nodes_modif is None:  # same mesh for every sample: once
-                _, nodes_modif = rhizo_tools.adjust_mesh_positionning(simu, mesh_OUT=mesh_vtk)
-            sc["mesh_nodes_modif"] = nodes_modif
-            out_ert = os.path.join(p, "ERT")
-            files = [f"ER_predicted_sol_t{i}.data" for i in range(len(times))]
-            if not all(os.path.isfile(os.path.join(out_ert, simu.project_name, f)) for f in files):
-                ERT_fwd_modelling_ref(simu, sc, times, path_inputs, out_ert, seq_pg, mesh_pg, None, metaERT=meta)
-            sim = [read_rhoa(os.path.join(out_ert, simu.project_name, f), pg) for f in files]
-            obs = [read_rhoa(os.path.join(ref_data, f), pg) for f in files]
-            y.append(weighted_misfit(np.hstack(sim), np.hstack(obs), noise))
+            sim = np.hstack(forward(p, os.path.join(p, ERT_DIR)))
+            y.append(weighted_misfit(sim, obs, noise))
         except Exception as e:  # noqa: BLE001
             print(f"ERT forward failed for {p}: {type(e).__name__}: {e}")
             y.append(np.nan)
