@@ -109,3 +109,13 @@ def test_sample_gets_the_reference_mesh_vtk(tmp_path):
     (sample / "vtk").mkdir(parents=True)
     dst = sm.link_mesh_vtk(str(sample), str(ref))
     assert open(dst).read() == "mesh" and dst.endswith("sample3/vtk/sample3.vtk")
+
+
+def test_read_rhoa_copies_and_refuses_empty(tmp_path):
+    class Fake:
+        def load(self, path):
+            return {"rhoa": [1.0, 2.0]} if "ok" in path else {"rhoa": []}
+
+    assert sm.read_rhoa("ok.data", Fake()).tolist() == [1.0, 2.0]
+    with pytest.raises(ValueError):
+        sm.read_rhoa("empty.data", Fake())

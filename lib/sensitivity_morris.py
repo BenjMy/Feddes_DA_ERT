@@ -255,6 +255,16 @@ def link_mesh_vtk(sample_path, ref_path):
     return dst
 
 
+def read_rhoa(path, pg):
+    """rhoa of a pyGIMLi data file, copied while the DataContainer is alive
+    (np.asarray(pg.load(f)["rhoa"]) returns an empty array: the container is freed first)."""
+    data = pg.load(path)
+    rhoa = np.array(data["rhoa"], dtype=float)
+    if rhoa.size == 0:
+        raise ValueError(f"no rhoa in {path}")
+    return rhoa
+
+
 def ert_responses(args, paths, solution):
     """ERT target: Archie + pyGIMLi forward of every sample (no noise), misfit to the reference data
     weighted by the reference noise level. Workstation only (needs the vtk outputs of the samples)."""
@@ -286,12 +296,11 @@ def ert_responses(args, paths, solution):
                 _, nodes_modif = rhizo_tools.adjust_mesh_positionning(simu, mesh_OUT=mesh_vtk)
             sc["mesh_nodes_modif"] = nodes_modif
             out_ert = os.path.join(p, "ERT")
-            ERT_fwd_modelling_ref(simu, sc, times, path_inputs, out_ert, seq_pg, mesh_pg, None, metaERT=meta)
-            sim, obs = [], []
-            for i in range(len(times)):
-                f = f"ER_predicted_sol_t{i}.data"
-                sim.append(np.asarray(pg.load(os.path.join(out_ert, simu.project_name, f))["rhoa"]))
-                obs.append(np.asarray(pg.load(os.path.join(ref_data, f))["rhoa"]))
+            files = [f"ER_predicted_sol_t{i}.data" for i in range(len(times))]
+            if not all(os.path.isfile(os.path.join(out_ert, simu.project_name, f)) for f in files):
+                ERT_fwd_modelling_ref(simu, sc, times, path_inputs, out_ert, seq_pg, mesh_pg, None, metaERT=meta)
+            sim = [read_rhoa(os.path.join(out_ert, simu.project_name, f), pg) for f in files]
+            obs = [read_rhoa(os.path.join(ref_data, f), pg) for f in files]
             y.append(weighted_misfit(np.hstack(sim), np.hstack(obs), noise))
         except Exception as e:  # noqa: BLE001
             print(f"ERT forward failed for {p}: {type(e).__name__}: {e}")
