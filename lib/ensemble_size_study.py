@@ -212,7 +212,8 @@ def choose_optimal_n(metrics, choice=CHOICE_METRICS, min_seeds=3, tol=0.10):
     """Smallest N not worse than the largest N on any score.
 
     >= min_seeds paired seeds: da_diagnostics.compare.decide on the per-seed difference
-    (N - Nmax). Fewer seeds: mean difference within `tol` (relative) of Nmax: indicative only.
+    (N - Nmax); an inconclusive difference whose mean exceeds `tol` (relative) also
+    disqualifies N, so a noisy comparison does not default to the smallest N. Fewer seeds: mean difference within `tol` (relative) of Nmax: indicative only.
     Returns (n_opt, table of verdicts, rule used).
     """
     from da_diagnostics.compare import decide, lower_better
@@ -232,17 +233,22 @@ def choose_optimal_n(metrics, choice=CHOICE_METRICS, min_seeds=3, tol=0.10):
                 continue
             cur = lb[da["nens"] == n].set_axis(da.loc[da["nens"] == n, "seed"])
             diff = (cur - base).dropna()
+            scale = max(abs(base.mean()), 1e-12)
+            beyond_tol = bool(len(diff)) and diff.mean() > tol * scale
             if nseeds >= min_seeds:
                 verdict = decide(diff)[0]
+                # not significant is not "as good": a mean beyond tol still disqualifies N
+                if verdict == "inconclusive" and beyond_tol:
+                    verdict = "inconclusive, mean beyond tol"
             else:
-                scale = max(abs(base.mean()), 1e-12)
-                verdict = "worse" if diff.mean() > tol * scale else "ok"
+                verdict = "worse" if beyond_tol else "ok"
             verdicts.append(dict(nens=int(n), metric=col, diff_mean=float(diff.mean()) if len(diff) else np.nan,
                                  verdict=verdict))
     table = pd.DataFrame(verdicts, columns=["nens", "metric", "diff_mean", "verdict"])
     n_opt = n_max
     for n in sorted(da["nens"].unique()):
-        if n == n_max or not (table[(table["nens"] == n)]["verdict"] == "worse").any():
+        bad = table[(table["nens"] == n)]["verdict"].isin(["worse", "inconclusive, mean beyond tol"])
+        if n == n_max or not bad.any():
             n_opt = int(n)
             break
     return n_opt, table, rule

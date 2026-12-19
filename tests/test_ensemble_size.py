@@ -99,6 +99,15 @@ def test_choose_optimal_n_paired_seeds():
     assert set(table.loc[table.verdict == "worse", "nens"]) == {8, 16}
 
 
+def test_noisy_seeds_do_not_default_to_the_smallest_n():
+    """Seed scatter as large as the N effect: inconclusive, but a mean 25 % above N64 rules N out."""
+    m = _metrics({8: 0.0015, 16: 0.0015, 32: 0.00125, 64: 0.0012}, noise=0.0004)
+    n_opt, table, _ = es.choose_optimal_n(m, tol=0.10)
+    assert n_opt == 32
+    row = table[(table.nens == 16) & (table.metric == "rmse_sw")].iloc[0]
+    assert row.verdict == "inconclusive, mean beyond tol"
+
+
 def test_choose_optimal_n_few_seeds_is_indicative():
     m = _metrics({8: 0.05, 16: 0.021, 32: 0.02}, seeds=(1,))
     n_opt, _, rule = es.choose_optimal_n(m, tol=0.10)
