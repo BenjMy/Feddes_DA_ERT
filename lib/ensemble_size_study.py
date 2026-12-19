@@ -274,6 +274,8 @@ def score_run(row, scenario, ref, list_update, shift=0):
     simu = DA(dirName=PATH2PRJ, prj_name=str(row["id"]), notebook=False)
     res = load_results(simu)
     st = res["states"]
+    if not hasattr(simu, "atmbc"):  # DA() + load_results do not read the inputs
+        simu.read_inputs("atmbc")
     atm = np.asarray(simu.atmbc["time"], float)
     cyc = np.asarray(st["cycle"].values, int)
     t_cyc = atm[np.clip(cyc + shift, 0, len(atm) - 1)]
