@@ -1354,7 +1354,7 @@ def backup_simulog_DA(DAinputs,scenarii, Snb, path2prj='../data/'):
 
     DAinputs = vars(DAinputs)
     results_df = pd.read_csv('simuDAlog.csv',index_col=0)
-    now = datetime.now()
+    now = str(datetime.now())
     results_df_cols = DAinputs.keys()
     results_df_new = pd.DataFrame([DAinputs])
     results_df_new['sol_noise_level']= 0.05
@@ -1374,7 +1374,7 @@ def backup_simulog_DA(DAinputs,scenarii, Snb, path2prj='../data/'):
     print((results_df[cols2check] == values).T)    
     matching_index = results_df.index[(results_df[cols2check] == values).all(axis=1)].tolist()
     if len(matching_index)>0:
-        now = datetime.now()
+        now = str(datetime.now())  # str column (Arrow string dtype in pandas >= 3)
         results_df.loc[matching_index, 'datetime'] = now
         matching_index_id = results_df['id'][matching_index].values[0]
     else:

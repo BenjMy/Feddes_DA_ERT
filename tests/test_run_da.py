@@ -153,3 +153,23 @@ def test_next_project_id_skips_folders_missing_from_the_log(tmp_path):
     assert rhizo_tools.next_project_id([10, 56], str(tmp_path)) == 59
     assert rhizo_tools.next_project_id([10, 70], str(tmp_path)) == 71
     assert rhizo_tools.next_project_id([], str(tmp_path / "none")) == 0
+
+
+def test_backup_simulog_DA_retry_of_a_logged_run(tmp_path, monkeypatch):
+    """A rerun with the same arguments reuses its line; the datetime column is text."""
+    import argparse
+
+    import pandas as pd
+    import rhizo_tools
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "data").mkdir()
+    pd.DataFrame({"id": [3], "sc": [1], "datetime": ["2026-12-19 09:14:00"]}).to_csv("simuDAlog.csv")
+    scenarii = {"s": {"ref_scenario": "model_uni_root_ArchiePert0", "listUpdateParm": ["St. var."]}}
+    args = argparse.Namespace(sc=0, seed=3)
+    _, first = rhizo_tools.backup_simulog_DA(args, scenarii, 0, path2prj=str(tmp_path / "data"))
+    df = pd.read_csv("simuDAlog.csv", index_col=0)
+    df["datetime"] = df["datetime"].astype("string")
+    df.to_csv("simuDAlog.csv")
+    _, again = rhizo_tools.backup_simulog_DA(args, scenarii, 0, path2prj=str(tmp_path / "data"))
+    assert first == again == 4
