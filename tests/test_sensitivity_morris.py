@@ -99,3 +99,13 @@ def test_folder_of_another_design_is_refused(tmp_path):
     sm.check_same_design(str(tmp_path), x, names)  # same design: fine
     with pytest.raises(ValueError):
         sm.check_same_design(str(tmp_path), x + 1, names)
+
+
+def test_sample_gets_the_reference_mesh_vtk(tmp_path):
+    ref = tmp_path / "model_ref"
+    (ref / "vtk").mkdir(parents=True)
+    (ref / "vtk" / "model_ref.vtk").write_text("mesh")
+    sample = tmp_path / "samples" / "sample3"
+    (sample / "vtk").mkdir(parents=True)
+    dst = sm.link_mesh_vtk(str(sample), str(ref))
+    assert open(dst).read() == "mesh" and dst.endswith("sample3/vtk/sample3.vtk")

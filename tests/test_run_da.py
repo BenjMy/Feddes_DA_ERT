@@ -144,3 +144,12 @@ def test_feddes_table_is_a_dataframe_updatable_by_position():
     assert table["PCWLT"].tolist() == [-80, -80]
     _set_feddes_value(table, "ZROOT", 1, 0.3)
     assert table["ZROOT"].tolist() == [0.4, 0.3]
+
+
+def test_next_project_id_skips_folders_missing_from_the_log(tmp_path):
+    import rhizo_tools
+    for d in ("48", "57", "58", "rhizo_models_paper"):
+        (tmp_path / d).mkdir()
+    assert rhizo_tools.next_project_id([10, 56], str(tmp_path)) == 59
+    assert rhizo_tools.next_project_id([10, 70], str(tmp_path)) == 71
+    assert rhizo_tools.next_project_id([], str(tmp_path / "none")) == 0

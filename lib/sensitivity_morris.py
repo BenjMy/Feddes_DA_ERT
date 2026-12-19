@@ -245,6 +245,16 @@ def responses(args, paths, solution):
     return np.array(y)
 
 
+def link_mesh_vtk(sample_path, ref_path):
+    """A sample is a copy of the reference project under another name: give it the CATHY
+    mesh file vtk/<sample>.vtk (the ERT mapping reads vtk/<project>.vtk; same mesh for all)."""
+    dst = os.path.join(sample_path, "vtk", os.path.basename(sample_path) + ".vtk")
+    if not os.path.isfile(dst):
+        src = os.path.join(ref_path, "vtk", os.path.basename(ref_path) + ".vtk")
+        shutil.copyfile(src, dst)
+    return dst
+
+
 def ert_responses(args, paths, solution):
     """ERT target: Archie + pyGIMLi forward of every sample (no noise), misfit to the reference data
     weighted by the reference noise level. Workstation only (needs the vtk outputs of the samples)."""
@@ -271,6 +281,7 @@ def ert_responses(args, paths, solution):
     for p in paths:
         try:
             simu = CATHY(dirName=os.path.dirname(p), prj_name=os.path.basename(p), notebook=False)
+            link_mesh_vtk(p, os.path.join(PATH2REF, args.ref))
             if nodes_modif is None:  # same mesh for every sample: once
                 _, nodes_modif = rhizo_tools.adjust_mesh_positionning(simu, mesh_OUT=mesh_vtk)
             sc["mesh_nodes_modif"] = nodes_modif

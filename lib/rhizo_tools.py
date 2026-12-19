@@ -1338,7 +1338,19 @@ def create_project_dir(args):
 
 
 
-def backup_simulog_DA(DAinputs,scenarii, Snb):
+def next_project_id(log_ids, path2prj='../data/'):
+    """New project id: above every id of simuDAlog.csv AND every numeric project folder.
+
+    Runs whose log line was dropped (e.g. smoke tests restore simuDAlog.csv) still own their
+    folder; reusing that id would run a new DA inside another run's project."""
+    ids = [int(i) for i in pd.to_numeric(pd.Series(list(log_ids)), errors='coerce').dropna()]
+    if os.path.isdir(path2prj):
+        ids += [int(d) for d in os.listdir(path2prj)
+                if d.isdigit() and os.path.isdir(os.path.join(path2prj, d))]
+    return max(ids, default=-1) + 1
+
+
+def backup_simulog_DA(DAinputs,scenarii, Snb, path2prj='../data/'):
 
     DAinputs = vars(DAinputs)
     results_df = pd.read_csv('simuDAlog.csv',index_col=0)
@@ -1368,7 +1380,7 @@ def backup_simulog_DA(DAinputs,scenarii, Snb):
     else:
         print('not existing')
         results_df_new['datetime']=now
-        results_df_new['id']=results_df['id'].max()+1
+        results_df_new['id']=next_project_id(results_df['id'], path2prj)
         results_df = pd.concat([results_df,results_df_new],ignore_index=True)
         matching_index_id = results_df_new['id'].values[0]
 
