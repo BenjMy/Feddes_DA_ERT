@@ -391,7 +391,7 @@ def _pert_keys(row):
 def main(argv=None):
     args = get_cmd(argv)
     os.chdir(HERE)
-    out = args.out or os.path.join(PATH2PRJ, "ensemble_size", f"{args.study}_sc{args.sc}")
+    out = os.path.abspath(args.out or os.path.join(PATH2PRJ, "ensemble_size", f"{args.study}_sc{args.sc}"))
     os.makedirs(out, exist_ok=True)
     reg_path = os.path.join(out, "runs.csv")
     registry = load_registry(reg_path)

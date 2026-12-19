@@ -296,7 +296,8 @@ def main(argv=None):
 
     scenario = load_scenario(args.study)[args.scenario]
     problem = build_problem(scenario, args.params, args.k_sd, args.zroot_max)
-    out = args.out or os.path.join(PATH2PRJ, "sensitivity", f"morris_{args.ref}_T{args.trajectories}")
+    # absolute: pyCATHY subprocess_run_multi chdirs inside the pool workers
+    out = os.path.abspath(args.out or os.path.join(PATH2PRJ, "sensitivity", f"morris_{args.ref}_T{args.trajectories}"))
     os.makedirs(out, exist_ok=True)
     samples = sample(problem, args.trajectories, args.levels, args.seed)
     print(json.dumps(problem, indent=1))
