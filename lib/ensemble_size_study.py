@@ -283,7 +283,9 @@ def score_run(row, scenario, ref, list_update, shift=0):
     first = 1 if row["open_loop"] else int(np.argmax(np.asarray(st["is_analysis"].values))) + 1
     out = dict(row)
     for var, truth_df in (("sw", sw_t), ("psi", psi_t)):
-        y = truth_on_cycles(truth_df, t_cyc)[:, nodes]
+        # CATHY writes outputs a few seconds after the requested time (plus a 0.1 s row):
+        # match the nearest output within half an atmbc step
+        y = truth_on_cycles(truth_df, t_cyc, tol=0.5 * float(np.median(np.diff(atm))))[:, nodes]
         s = state_scores(np.asarray(st[var].values)[first:], y[first:], int(row["nens"]))
         out.update({f"{k}_{var}": v for k, v in s.items() if "target" not in k})
         out.update({k: v for k, v in s.items() if "target" in k})

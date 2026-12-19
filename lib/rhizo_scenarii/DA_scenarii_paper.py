@@ -456,9 +456,11 @@ def Feddes_HetRoots_scenarii():
                     'hetroot_ic_PCREF_ZROOT_updPCREF_ZROOT_unbiased_mean': 
                                                         {'per_type': [None,None,'additive'],
                                                          'per_name':['ic', 'ZROOT','PCREF'],
-                                                         'per_nom':[-5,[0.001,0.4],-4],
-                                                         'per_mean':[-5,[0.001,0.4],-1],
-                                                         'per_sigma': [1.75,[5e-3,5e-3],1.55],
+                                                         # PCREF: one entry per vegetation class (2 rows in the
+                                                         # het-root Feddes table), same values as the 2023 scalar
+                                                         'per_nom':[-5,[0.001,0.4],[-4,-4]],
+                                                         'per_mean':[-5,[0.001,0.4],[-1,-1]],
+                                                         'per_sigma': [1.75,[5e-3,5e-3],[1.55,1.55]],
                                                          'per_bounds': [None,[{'min':0,'max':0.5}]*2,None],
                                                          'sampling_type': ['normal']*3,
                                                          'transf_type':[None,None,None],

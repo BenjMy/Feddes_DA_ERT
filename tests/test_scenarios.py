@@ -15,3 +15,15 @@ CASES = [(study, name) for study in STUDIES for name in load_scenario(study)]
 def test_scenario_is_valid(study, name):
     errors, _ = validate_scenario(load_scenario(study)[name], raise_on_error=False)
     assert not errors, errors
+
+
+def n_feddes_rows(scenario):
+    """Vegetation classes of the reference model: 2 in the het-root reference, 1 otherwise."""
+    return 2 if "het_root" in scenario.get("ref_scenario", "") else 1
+
+
+@pytest.mark.parametrize("study,name", CASES, ids=[f"{s}-{n}" for s, n in CASES])
+def test_feddes_lists_match_vegetation_classes(study, name):
+    sc = load_scenario(study)[name]
+    errors, _ = validate_scenario(sc, raise_on_error=False, n_feddes_rows=n_feddes_rows(sc))
+    assert not errors, errors
