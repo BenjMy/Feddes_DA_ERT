@@ -17,8 +17,8 @@ def test_problem_from_scenario():
     b = dict(zip(pb["names"], pb["bounds"]))
     # nominal +/- 2 sd ...
     assert b["ic"] == pytest.approx([-5 - 2 * 1.75, -5 + 2 * 1.75])
-    # ... clipped to per_bounds (ZROOT in [0, 0.5], PZ / OMGC in [0, 1], PCWLT in [-180, -5])
-    assert b["ZROOT"] == pytest.approx([0.4 - 0.1, 0.4 + 0.1])
+    # ... clipped to per_bounds (ZROOT in [1e-4, 0.45], PZ / OMGC in [0, 1], PCWLT in [-180, -5])
+    assert b["ZROOT"] == pytest.approx([0.4 - 0.1, 0.45])
     assert 0 <= b["OMGC"][0] < b["OMGC"][1] <= 1
     assert all(lo < hi for lo, hi in pb["bounds"])
 
