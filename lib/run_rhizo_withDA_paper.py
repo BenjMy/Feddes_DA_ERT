@@ -360,8 +360,10 @@ if __name__ == '__main__':
                                     sampling_type =  dp['sampling_type'],
                                     ensemble_size =  dp['ensemble_size'], # size of the ensemble
                                     per_type= dp['per_type'],
-                                    savefig= os.path.join(idproject,
-                                                          idproject + dp['savefig'])
+                                    # pyCATHY plot_hist_perturbated_parm takes log10 of any 'log*'
+                                    # transform, so a negative log-ratio parameter (PCREF) crashes it
+                                    savefig=(False if dp.get('transf_type') == 'log-ratio'
+                                             else os.path.join(idproject, idproject + dp['savefig']))
                                     )
 
     #%%
