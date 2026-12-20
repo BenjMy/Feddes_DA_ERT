@@ -109,7 +109,10 @@ def main(argv=None):
         print(f"== {name} ({method}, sc {sc})", flush=True)
         if args.analyze_only:
             continue
-        es.main(argv + (["--dry-run"] if args.dry_run else []))
+        try:  # one failing (scenario, method) must not stop the others
+            es.main(argv + (["--dry-run"] if args.dry_run else []))
+        except Exception as e:  # noqa: BLE001
+            print(f"!! {name} ({method}) failed: {type(e).__name__}: {e}", flush=True)
     if not args.dry_run:
         collate(args, job_list)
     return 0
