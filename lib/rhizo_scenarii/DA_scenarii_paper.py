@@ -59,6 +59,8 @@ def load_scenario(study='hetsoil',**kwargs):
         scenarii = UpdFreq_scenarii()
     elif 'damping' in study:
         scenarii = damping_scenarii()
+    elif 'prior_2x2' in study:
+        scenarii = prior_2x2_scenarii()
     return scenarii
 
 
@@ -483,8 +485,55 @@ def Feddes_HetRoots_scenarii():
     return scenarii
 
 
+# ------------------------------------------------------------- #
+# Prior study (2026-12): ZROOT biased or not x PCREF biased or not,
+# uniform and heterogeneous roots. Same prior width in every case, only the
+# centre moves: biased = 1.5 prior sd from the truth. Truncated normal priors
+# inside physical bounds, updated in log-ratio space (pyCATHY transf_type
+# 'log-ratio', bounds = per_bounds), so no member is clipped onto a bound.
+# ------------------------------------------------------------- #
+PRIOR_BIAS_SD = 1.5
+PCREF_BOUNDS = {'min': -10, 'max': -1}     # typical Feddes h3 range (m)
+PRIOR_PCREF_SIGMA = 1.5
+PRIOR_ZROOT_SIGMA = {'uni': [0.05], 'het': [0.02, 0.05]}   # per vegetation class
+PRIOR_TRUTH = {'uni': {'ZROOT': [0.4], 'PCREF': [-5.0],
+                       'ref': 'model_uni_root_ArchiePert0_f1_noise5'},
+               'het': {'ZROOT': [0.001, 0.4], 'PCREF': [-5.0, -5.0],
+                       'ref': 'model_het_root_ArchiePert0_f1_noise5'}}
 
 
+def _prior_centre(truth, sd, biased, direction):
+    """Truth, or truth moved by PRIOR_BIAS_SD prior sd (direction +1 / -1)."""
+    return [t + direction * PRIOR_BIAS_SD * s if biased else t for t, s in zip(truth, sd)]
 
-                                                    
-                                                    
+
+def prior_2x2_scenarii():
+    scenarii = {}
+    for case, tr in PRIOR_TRUTH.items():
+        nveg = len(tr['ZROOT'])
+        z_sd = PRIOR_ZROOT_SIGMA[case]
+        p_sd = [PRIOR_PCREF_SIGMA] * nveg
+        for zb in (False, True):
+            for pb in (False, True):
+                # ZROOT biased shallow (deeper for the root-free class 1 of het, at the bound);
+                # PCREF biased wetter (less negative)
+                z_dir = [(-1 if z > 0.01 else 1) for z in tr['ZROOT']]
+                z_mean = [_prior_centre([t], [s], zb, d)[0] for t, s, d in zip(tr['ZROOT'], z_sd, z_dir)]
+                p_mean = _prior_centre(tr['PCREF'], p_sd, pb, +1)
+                one = (lambda v: v[0]) if nveg == 1 else (lambda v: list(v))
+                bounds = (lambda b: dict(b)) if nveg == 1 else (lambda b: [dict(b)] * nveg)
+                name = f"{case}root_Z{'b' if zb else 'u'}_P{'b' if pb else 'u'}"
+                scenarii[name] = {
+                    'per_type': [None, None, None],
+                    'per_name': ['ic', 'ZROOT', 'PCREF'],
+                    'per_nom': [IC_NOM, one(z_mean), one(p_mean)],
+                    'per_mean': [IC_NOM, one(z_mean), one(p_mean)],
+                    'per_sigma': [IC_SIGMA, one(z_sd), one(p_sd)],
+                    'per_bounds': [None, bounds(ZROOT_BOUNDS), bounds(PCREF_BOUNDS)],
+                    'sampling_type': ['normal'] * 3,
+                    'transf_type': [None, 'log-ratio', 'log-ratio'],
+                    'ref_scenario': tr['ref'],
+                    'listUpdateParm': ['St. var.', 'ZROOT', 'PCREF'],
+                }
+    return scenarii
+

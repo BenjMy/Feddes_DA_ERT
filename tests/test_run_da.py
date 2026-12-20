@@ -173,3 +173,15 @@ def test_backup_simulog_DA_retry_of_a_logged_run(tmp_path, monkeypatch):
     df.to_csv("simuDAlog.csv")
     _, again = rhizo_tools.backup_simulog_DA(args, scenarii, 0, path2prj=str(tmp_path / "data"))
     assert first == again == 4
+
+
+def test_forward_noise_default_follows_the_filter():
+    import ensemble_size_study as es
+    import run_rhizo_withDA_paper as run
+
+    for da, expected in (("enkf_dual_analysis", 5.0), ("enkf_Evensen2009", 0.0), ("pf", 0.0), ("esmda", 0.0)):
+        assert run.default_fwd_noise(da) == expected
+        assert run.get_cmd(["-DAtype", da]).fwdNoiseLevel == expected
+        assert es.get_cmd(["--DAtype", da]).fwdNoiseLevel == expected
+    assert run.get_cmd(["-fwdNoiseLevel", "2"]).fwdNoiseLevel == 2.0
+    assert set(run.NO_FWD_NOISE_DA) == set(es.NO_FWD_NOISE_DA)

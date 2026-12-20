@@ -57,6 +57,9 @@ def get_cmd(argv=None):
     p.add_argument("--sc", type=int, default=1)
     p.add_argument("--nens", type=int, nargs="+", default=[8, 16, 32])
     p.add_argument("--seeds", type=int, nargs="+", default=[1, 2])
+    p.add_argument("--fwdNoiseLevel", type=float, default=None,
+                   help="noise (%%) on the predicted ERT data of the members (run script -fwdNoiseLevel); "
+                        "default: 5 for the filters that never perturb the observations, 0 otherwise")
     p.add_argument("--open-loop", choices=["none", "per-N", "all"], default="per-N",
                    help="open loops: none, one per N (first seed) or one per (N, seed)")
     p.add_argument("--freq", type=int, default=6)
@@ -72,12 +75,20 @@ def get_cmd(argv=None):
                    help="with < 3 seeds: relative tolerance to the largest N (indicative choice)")
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--analyze-only", action="store_true")
-    return p.parse_args(argv)
+    args = p.parse_args(argv)
+    if args.fwdNoiseLevel is None:  # same rule as run_rhizo_withDA_paper.default_fwd_noise
+        args.fwdNoiseLevel = 0.0 if args.DAtype in NO_FWD_NOISE_DA else 5.0
+    return args
 
 
 # --------------------------------------------------------------------------- #
 # Grid and registry
 # --------------------------------------------------------------------------- #
+# DA types that perturb the observations themselves, and the PF (run_rhizo_withDA_paper.NO_FWD_NOISE_DA)
+NO_FWD_NOISE_DA = ("enkf_Evensen2009", "enkf_Evensen2009_Sakov", "enkf_analysis_localized_with_inflation",
+                   "esmda", "pf")
+
+
 def build_grid(nens, seeds, open_loop="per-N"):
     """List of dict(nens, seed, open_loop) in run order (small N first: early results)."""
     grid = []
@@ -119,7 +130,8 @@ def estimate_hours(grid, minutes_per_member, workers):
 def run_args(args, r):
     return ["-study", args.study, "-sc", str(args.sc), "-nens", str(r["nens"]), "-freq", str(args.freq),
             "-openLoop", str(int(r["open_loop"])), "-DAtype", args.DAtype, "-dataErr", str(args.dataErr),
-            "-damping", str(args.damping), "-parallel", "1", "-seed", str(r["seed"])]
+            "-damping", str(args.damping), "-parallel", "1", "-seed", str(r["seed"]),
+            "-fwdNoiseLevel", str(args.fwdNoiseLevel)]
 
 
 def project_id(args, r, log_file=LOG):
@@ -128,7 +140,10 @@ def project_id(args, r, log_file=LOG):
         return None
     log = pd.read_csv(log_file, index_col=0)
     want = dict(study=args.study, sc=args.sc, nens=r["nens"], freq=args.freq, openLoop=int(r["open_loop"]),
-                DAtype=args.DAtype, dataErr=args.dataErr, damping=args.damping, parallel=1, seed=r["seed"])
+                DAtype=args.DAtype, dataErr=args.dataErr, damping=args.damping, parallel=1, seed=r["seed"],
+                fwdNoiseLevel=args.fwdNoiseLevel)
+    # lines written before -fwdNoiseLevel existed ran with pyCATHY's default 5 %
+    log["fwdNoiseLevel"] = log.get("fwdNoiseLevel", pd.Series(np.nan, index=log.index)).fillna(5.0)
     sel = log
     for k, v in want.items():
         if k not in log.columns:

@@ -56,6 +56,16 @@ def build_da_config(args, seed=None):
     )
 
 
+# filters that perturb the observations themselves (pyCATHY analysis._PERTURBS_OBS) and the PF
+NO_FWD_NOISE_DA = ('enkf_Evensen2009', 'enkf_Evensen2009_Sakov', 'enkf_analysis_localized_with_inflation',
+                   'esmda', 'pf')
+
+
+def default_fwd_noise(da_type):
+    """Noise (%) on the predicted ERT data when -fwdNoiseLevel is not given."""
+    return 0.0 if da_type in NO_FWD_NOISE_DA else 5.0
+
+
 def get_cmd(argv=None):
     parser = argparse.ArgumentParser(description='Process')
     # parser.add_argument('sc', type=int, help='scenario nb')
@@ -101,6 +111,13 @@ def get_cmd(argv=None):
     parser.add_argument('-parallel',type=int, 
                         help='parallel computing',
                         default=1)
+    parser.add_argument('-fwdNoiseLevel',type=float,
+                        help='noise (%%) added to every predicted ERT datum. Default: 5 (pyCATHY default, '
+                             'as in 2023) for the filters that never perturb the observations '
+                             '(enkf_dual_analysis*, *_inflation*): it plays that role; 0 for the ones that do '
+                             '(enkf_Evensen2009*, esmda) and for pf',
+                        default=None)
+    parser.add_argument('-esmdaIter',type=int, help='ES-MDA iterations (-DAtype esmda)', default=4)
     parser.add_argument('-seed',type=int,
                         help='seed of the prior sampling and of the DA (DAConfig.seed)',
                         default=1)
@@ -109,6 +126,8 @@ def get_cmd(argv=None):
 
 
     args = parser.parse_args(argv)
+    if args.fwdNoiseLevel is None:
+        args.fwdNoiseLevel = default_fwd_noise(args.DAtype)
 
     return(args)
 
@@ -282,7 +301,8 @@ if __name__ == '__main__':
                                         tA=tt,
                                         obs_cov_type='data_err', #data_err
                                         elecs=elecs,
-                                        meta=ERT
+                                        meta=ERT,
+                                        fwdNoiseLevel=args.fwdNoiseLevel,
                                         ) # data_err  reciprocal_err
         
 
@@ -370,7 +390,25 @@ if __name__ == '__main__':
     # DA options go through config=DAConfig(...): `damping`, `open_loop_run` and
     # `threshold_rejected` are no longer keyword arguments of run_DA_sequential
     # (the open loop is selected through the observation error, see obs_data_err)
-    simu_DA.run_DA_sequential(
+    if args.DAtype == 'esmda':
+        # ES-MDA (pyCATHY run_DA_esmda): parameters only, every iteration reruns the whole
+        # period from t = 0 against all ERT times; the initial state keeps its prior
+        from pyCATHY.DA.esmda import ESMDAConfig
+
+        simu_DA.run_DA_esmda(
+                             dict_obs=data_measure,
+                             list_parm2update=[p for p in list_parm2update if p != rhizo_tools.STATE_UPDATE],
+                             dict_parm_pert=var_per_dict_stacked,
+                             list_assimilated_obs='all',
+                             config=ESMDAConfig(n_iter=args.esmdaIter, seed=args.seed),
+                             parallel=parallel,
+                             da_config=build_da_config(args),
+                             TRAFLAG=0,
+                             DTMIN=1e2,
+                             DELTAT=1e2,
+                             )
+    else:
+      simu_DA.run_DA_sequential(
                               TRAFLAG=0,
                               DTMIN=1e2,
                               DELTAT=1e2,
