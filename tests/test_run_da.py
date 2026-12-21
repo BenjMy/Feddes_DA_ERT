@@ -185,3 +185,29 @@ def test_forward_noise_default_follows_the_filter():
         assert es.get_cmd(["--DAtype", da]).fwdNoiseLevel == expected
     assert run.get_cmd(["-fwdNoiseLevel", "2"]).fwdNoiseLevel == 2.0
     assert set(run.NO_FWD_NOISE_DA) == set(es.NO_FWD_NOISE_DA)
+
+
+def test_relative_data_error_is_percent_of_each_datum():
+    args = run.get_cmd(["-dataErrPct", "5"])
+    err, unit = run.obs_error_setting(args)
+    obs = _ert_obs(err)
+    for t in obs:
+        obs[t]["ERT"]["data_err_unit"] = unit
+    _, _, cov = make_data_cov(_Stub(), obs, diagonal=True)
+    np.testing.assert_allclose(np.sqrt(cov[0]), 0.05 * np.linspace(10, 40, 4))
+    # open loop and the default stay absolute
+    assert run.obs_error_setting(args, open_loop=True) == (run.OPEN_LOOP_DATA_ERR, None)
+    assert run.obs_error_setting(run.get_cmd([])) == (10.0, None)
+
+
+def test_ert_file_indices_follow_the_sampled_times():
+    # survey t<i> of the reference = time i: with freq 6 the k-th update reads t<6k>
+    assert run.ert_file_indices(72, 6) == [0, 6, 12, 18, 24, 30, 36, 42, 48, 54, 60, 66, 71]
+    assert run.ert_file_indices(72, 1) == list(range(72))
+    assert run.ert_file_indices(13, 6) == [0, 6, 12]
+
+
+def test_pf_options_reach_the_analysis_config():
+    cfg = run.build_da_config(run.get_cmd(["-DAtype", "pf", "-pfLiuWest", "0.98", "-pfTemper", "0.5"]))
+    assert cfg.analysis.pf_liu_west_a == 0.98 and cfg.analysis.pf_temper_neff_frac == 0.5
+    assert run.build_da_config(run.get_cmd([])).analysis is None

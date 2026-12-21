@@ -40,6 +40,10 @@ def get_cmd(argv=None):
     p.add_argument("--nens", type=int, default=32)
     p.add_argument("--seeds", type=int, nargs="+", default=[1, 2, 3])
     p.add_argument("--freq", type=int, default=6)
+    p.add_argument("--dataErrPct", type=float, default=5.0,
+                   help="relative ERT data error (%%), = the 5 %% noise of the reference data")
+    p.add_argument("--pfLiuWest", type=float, default=0.98, help="PF only: Liu-West a")
+    p.add_argument("--pfTemper", type=float, default=0.5, help="PF only: tempering N_eff fraction")
     p.add_argument("--minutes-per-member", type=float, default=7.5)
     p.add_argument("--workers", type=int, default=os.cpu_count() or 1)
     p.add_argument("--out", default=OUT)
@@ -70,6 +74,9 @@ def jobs(args):
                     "--open-loop", "per-N" if method == "enkf" else "none",
                     "--minutes-per-member", str(args.minutes_per_member * COST_FACTOR[method]),
                     "--workers", str(args.workers),
+                    "--dataErrPct", str(args.dataErrPct),
+                    *(["--pfLiuWest", str(args.pfLiuWest), "--pfTemper", str(args.pfTemper)]
+                      if method == "pf" else []),
                     "--out", os.path.abspath(os.path.join(args.out, f"{name}_{method}"))]
             out.append((name, names.index(name), method, argv))
     return out

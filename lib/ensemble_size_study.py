@@ -66,6 +66,10 @@ def get_cmd(argv=None):
     p.add_argument("--DAtype", default="enkf_dual_analysis")
     p.add_argument("--dataErr", type=float, default=100)
     p.add_argument("--damping", type=float, default=1.0)
+    p.add_argument("--dataErrPct", type=float, default=0,
+                   help="relative ERT data error in %% (run script -dataErrPct); 0 = absolute -dataErr")
+    p.add_argument("--pfLiuWest", type=float, default=0, help="PF Liu-West a (run script -pfLiuWest)")
+    p.add_argument("--pfTemper", type=float, default=0, help="PF tempering N_eff fraction (-pfTemper)")
     p.add_argument("--out", default=None)
     p.add_argument("--timeout", type=float, default=48 * 3600, help="seconds per run")
     p.add_argument("--minutes-per-member", type=float, default=7.5,
@@ -131,7 +135,8 @@ def run_args(args, r):
     return ["-study", args.study, "-sc", str(args.sc), "-nens", str(r["nens"]), "-freq", str(args.freq),
             "-openLoop", str(int(r["open_loop"])), "-DAtype", args.DAtype, "-dataErr", str(args.dataErr),
             "-damping", str(args.damping), "-parallel", "1", "-seed", str(r["seed"]),
-            "-fwdNoiseLevel", str(args.fwdNoiseLevel)]
+            "-fwdNoiseLevel", str(args.fwdNoiseLevel), "-dataErrPct", str(args.dataErrPct),
+            "-pfLiuWest", str(args.pfLiuWest), "-pfTemper", str(args.pfTemper)]
 
 
 def project_id(args, r, log_file=LOG):
@@ -141,7 +146,10 @@ def project_id(args, r, log_file=LOG):
     log = pd.read_csv(log_file, index_col=0)
     want = dict(study=args.study, sc=args.sc, nens=r["nens"], freq=args.freq, openLoop=int(r["open_loop"]),
                 DAtype=args.DAtype, dataErr=args.dataErr, damping=args.damping, parallel=1, seed=r["seed"],
-                fwdNoiseLevel=args.fwdNoiseLevel)
+                fwdNoiseLevel=args.fwdNoiseLevel, dataErrPct=args.dataErrPct, pfLiuWest=args.pfLiuWest,
+                pfTemper=args.pfTemper)
+    # lines written before these options existed (and before the ERT survey index fix of
+    # Dec 2026) have no value: they never match
     # lines written before -fwdNoiseLevel existed ran with pyCATHY's default 5 %
     log["fwdNoiseLevel"] = log.get("fwdNoiseLevel", pd.Series(np.nan, index=log.index)).fillna(5.0)
     sel = log

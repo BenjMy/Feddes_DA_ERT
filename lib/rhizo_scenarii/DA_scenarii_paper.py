@@ -496,6 +496,10 @@ PRIOR_BIAS_SD = 1.5
 PCREF_BOUNDS = {'min': -10, 'max': -1}     # typical Feddes h3 range (m)
 PRIOR_PCREF_SIGMA = 1.5
 PRIOR_ZROOT_SIGMA = {'uni': [0.05], 'het': [0.02, 0.05]}   # per vegetation class
+# prior 2x2: initial-condition spread kept small (truth = IC_NOM). With IC_SIGMA = 1.75 m the
+# ic dominates the ERT response (Morris: ~100x ZROOT) and soaks up the update; ES-MDA does not
+# update the ic at all.
+PRIOR_IC_SIGMA = 0.5
 PRIOR_TRUTH = {'uni': {'ZROOT': [0.4], 'PCREF': [-5.0],
                        'ref': 'model_uni_root_ArchiePert0_f1_noise5'},
                'het': {'ZROOT': [0.001, 0.4], 'PCREF': [-5.0, -5.0],
@@ -528,7 +532,7 @@ def prior_2x2_scenarii():
                     'per_name': ['ic', 'ZROOT', 'PCREF'],
                     'per_nom': [IC_NOM, one(z_mean), one(p_mean)],
                     'per_mean': [IC_NOM, one(z_mean), one(p_mean)],
-                    'per_sigma': [IC_SIGMA, one(z_sd), one(p_sd)],
+                    'per_sigma': [PRIOR_IC_SIGMA, one(z_sd), one(p_sd)],
                     'per_bounds': [None, bounds(ZROOT_BOUNDS), bounds(PCREF_BOUNDS)],
                     'sampling_type': ['normal'] * 3,
                     'transf_type': [None, 'log-ratio', 'log-ratio'],

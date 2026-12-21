@@ -39,13 +39,17 @@ def test_run_args_carry_seed_and_parallel():
 
 def test_project_id_from_log(tmp_path):
     args = es.get_cmd([])
-    base = dict(study="test", sc=1, freq=6, DAtype="enkf_dual_analysis", dataErr=100.0, damping=1.0, parallel=1)
+    base = dict(study="test", sc=1, freq=6, DAtype="enkf_dual_analysis", dataErr=100.0, damping=1.0, parallel=1,
+                dataErrPct=0.0, pfLiuWest=0.0, pfTemper=0.0)
     log = pd.DataFrame([dict(base, nens=8, openLoop=0, seed=1, datetime="2026-12-19 01:00", id=60),
                         dict(base, nens=8, openLoop=0, seed=2, datetime="2026-12-19 02:00", id=61)])
     log.to_csv(tmp_path / "log.csv")
     f = str(tmp_path / "log.csv")
     assert es.project_id(args, dict(nens=8, seed=2, open_loop=False), f) == "61"
     assert es.project_id(args, dict(nens=16, seed=2, open_loop=False), f) is None
+    # lines without the Dec 2026 options (ERT survey index bug) are never reused
+    log.drop(columns=["dataErrPct", "pfLiuWest", "pfTemper"]).to_csv(f)
+    assert es.project_id(args, dict(nens=8, seed=2, open_loop=False), f) is None
 
 
 def test_truth_alignment_by_time():
