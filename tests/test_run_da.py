@@ -208,6 +208,13 @@ def test_ert_file_indices_follow_the_sampled_times():
 
 
 def test_pf_options_reach_the_analysis_config():
-    cfg = run.build_da_config(run.get_cmd(["-DAtype", "pf", "-pfLiuWest", "0.98", "-pfTemper", "0.5"]))
-    assert cfg.analysis.pf_liu_west_a == 0.98 and cfg.analysis.pf_temper_neff_frac == 0.5
+    cfg = run.build_da_config(run.get_cmd(["-DAtype", "pf", "-pfLiuWest", "0.98", "-pfTemper", "0.4"]))
+    assert cfg.analysis.pf_liu_west_a == 0.98 and cfg.analysis.pf_temper_neff_frac == 0.4
     assert run.build_da_config(run.get_cmd([])).analysis is None
+
+
+def test_pf_tempering_must_leave_room_for_resampling():
+    # tempering to N_eff >= 0.5 N with resampling at N_eff < 0.5 N: the PF never resamples
+    with pytest.raises(ValueError):
+        run.build_da_config(run.get_cmd(["-DAtype", "pf", "-pfTemper", "0.5"]))
+    assert run.build_da_config(run.get_cmd(["-DAtype", "pf", "-pfTemper", "0.4"])).analysis.pf_temper_neff_frac == 0.4

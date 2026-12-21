@@ -81,6 +81,11 @@ def build_da_config(args, seed=None):
     analysis = None
     liu_west = getattr(args, 'pfLiuWest', 0) or 0
     temper = getattr(args, 'pfTemper', 0) or 0
+    if temper >= AnalysisConfig().pf_resample_threshold:
+        # pyCATHY tempers until N_eff >= temper*N and resamples only when N_eff < threshold*N:
+        # with temper >= threshold the PF never resamples and the parameters never move
+        raise ValueError(f"-pfTemper {temper} must be < the PF resampling threshold "
+                         f"{AnalysisConfig().pf_resample_threshold}")
     if liu_west > 0 or temper > 0:
         # particle filter: Liu-West kernel on the parameters after resampling (instead of
         # the additive jitter) and likelihood tempering (N_eff >= frac * N) against degeneracy
