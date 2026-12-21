@@ -97,7 +97,7 @@ def build_da_config(args, seed=None):
 
 # filters that perturb the observations themselves (pyCATHY analysis._PERTURBS_OBS) and the PF
 NO_FWD_NOISE_DA = ('enkf_Evensen2009', 'enkf_Evensen2009_Sakov', 'enkf_analysis_localized_with_inflation',
-                   'esmda', 'pf')
+                   'esmda', 'pf', 'enkf_adaptive_loc')
 
 
 ESMDA_DTMAX = 600.0   # s: max CATHY time step in ES-MDA runs = max lag of a printed state behind an ERT time
@@ -159,6 +159,10 @@ def get_cmd(argv=None):
     parser.add_argument('-pfTemper',type=float,
                         help='PF: likelihood tempering, keep N_eff >= frac*N (e.g. 0.5); 0 = exact likelihood',
                         default=0)
+    parser.add_argument('-locC',type=float,
+                        help='-DAtype enkf_adaptive_loc: keep a parameter-datum covariance only where '
+                             '|corr| >= locC/sqrt(N) (0 = no localisation, plain joint stochastic EnKF)',
+                        default=0)
     parser.add_argument('-parallel',type=int, 
                         help='parallel computing',
                         default=1)
@@ -209,6 +213,9 @@ if __name__ == '__main__':
         print('WARNING: -parallel 0 is not supported with ERT observations: running with parallel=True')
         parallel = True
     DA_type = args.DAtype
+    if DA_type == 'enkf_adaptive_loc':
+        import adaptive_localisation
+        adaptive_localisation.register(args.locC)
     prj_name = list(scenarii)[Snb] 
     
 
