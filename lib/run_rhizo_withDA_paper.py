@@ -61,6 +61,9 @@ NO_FWD_NOISE_DA = ('enkf_Evensen2009', 'enkf_Evensen2009_Sakov', 'enkf_analysis_
                    'esmda', 'pf')
 
 
+ESMDA_DTMAX = 600.0   # s: max CATHY time step in ES-MDA runs = max lag of a printed state behind an ERT time
+
+
 def default_fwd_noise(da_type):
     """Noise (%) on the predicted ERT data when -fwdNoiseLevel is not given."""
     return 0.0 if da_type in NO_FWD_NOISE_DA else 5.0
@@ -186,10 +189,10 @@ if __name__ == '__main__':
     #%% ERT settings
     
     # pathERT =  solution_parm['pathERT_results'] # '/home/ben/Documents/CATHY/pyCATHY/ERT_fwd_DA_sol_rhizo/'
-    pathERT =  '../data/rhizo_models_paper/ERT_fwd_sol_rhizo/' # '/home/ben/Documents/CATHY/pyCATHY/ERT_fwd_DA_sol_rhizo/'
+    pathERT =  os.path.abspath('../data/rhizo_models_paper/ERT_fwd_sol_rhizo') + os.sep  # absolute: ES-MDA runs from other folders # '/home/ben/Documents/CATHY/pyCATHY/ERT_fwd_DA_sol_rhizo/'
     solution_parm['pathERT_results'] = pathERT
     
-    path_inputs_rhizo = '../inputs_rhizo/'
+    path_inputs_rhizo = os.path.abspath('../inputs_rhizo') + os.sep
     prjERT = scenarii[prj_name]['ref_scenario']
     
     meshERT = path_inputs_rhizo + 'mesh/BaseRhizo_light.vtk'
@@ -395,7 +398,13 @@ if __name__ == '__main__':
     if args.DAtype == 'esmda':
         # ES-MDA (pyCATHY run_DA_esmda): parameters only, every iteration reruns the whole
         # period from t = 0 against all ERT times; the initial state keeps its prior
+        from pyCATHY.DA import esmda_cathy
         from pyCATHY.DA.esmda import ESMDAConfig
+
+        # ES-MDA reads the states at the ERT times from the printed outputs: CATHY prints at the
+        # first time step >= the requested time, and the rhizotron runs take steps of up to a
+        # few hours. Cap the step (ESMDA_DTMAX) and accept a print within that lag.
+        esmda_cathy.PRINT_LAG_TOL = ESMDA_DTMAX
 
         simu_DA.run_DA_esmda(
                              dict_obs=data_measure,
@@ -408,6 +417,7 @@ if __name__ == '__main__':
                              TRAFLAG=0,
                              DTMIN=1e2,
                              DELTAT=1e2,
+                             DTMAX=ESMDA_DTMAX,
                              )
     else:
       simu_DA.run_DA_sequential(
