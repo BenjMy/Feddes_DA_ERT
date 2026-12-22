@@ -173,6 +173,10 @@ def get_cmd(argv=None):
                         help='-DAtype enkf_adaptive_loc: corr = covariance localisation (-locC only); data = '
                              'each root class parameter is updated only from the quadrupoles over its class',
                         default='corr', required=False)
+    parser.add_argument('-dtmin',type=float,
+                        help='smallest (and initial) CATHY time step of the DA runs, s. 100 s is too long for '
+                             'the 20 mm irrigation of the forcings F1/F2 (CATHY stops at the first step): use 0.01',
+                        default=1e2, required=False)
     parser.add_argument('-noStateUpdate',type=int,
                         help='-DAtype enkf_adaptive_loc: 1 = update the parameters only, the soil states keep '
                              'their forecast (pyCATHY always lists the state update)',
@@ -497,15 +501,15 @@ if __name__ == '__main__':
                              parallel=parallel,
                              da_config=build_da_config(args),
                              TRAFLAG=0,
-                             DTMIN=1e2,
-                             DELTAT=1e2,
+                             DTMIN=args.dtmin,
+                             DELTAT=args.dtmin,
                              DTMAX=ESMDA_DTMAX,
                              )
     else:
       simu_DA.run_DA_sequential(
                               TRAFLAG=0,
-                              DTMIN=1e2,
-                              DELTAT=1e2,
+                              DTMIN=args.dtmin,
+                              DELTAT=args.dtmin,
                               parallel=parallel,    
                               dict_obs= data_measure,
                               list_assimilated_obs='all', # default
