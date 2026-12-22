@@ -31,3 +31,13 @@ def test_jobs_enkf_first_and_open_loops_only_with_enkf():
 
 def test_dry_run(tmp_path):
     assert p2.main(["--dry-run", "--methods", "enkf", "--scenarios", "uniroot_Zu_Pu", "--out", str(tmp_path)]) == 0
+
+
+def test_prior_z04_starts_both_classes_at_040():
+    from rhizo_scenarii.DA_scenarii_paper import load_scenario, PRIOR_TRUTH
+
+    sc = load_scenario("prior_z04")
+    assert sorted(sc) == ["hetroot_Z04_Pb", "hetroot_Z04_Pu"]
+    for s in sc.values():
+        assert s["per_mean"][1] == [0.40, 0.40] and s["ref_scenario"] == PRIOR_TRUTH["het"]["ref"]
+        assert all(b["max"] <= 0.45 for b in s["per_bounds"][1])

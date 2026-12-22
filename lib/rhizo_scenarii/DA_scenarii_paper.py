@@ -61,6 +61,8 @@ def load_scenario(study='hetsoil',**kwargs):
         scenarii = damping_scenarii()
     elif 'prior_2x2' in study:
         scenarii = prior_2x2_scenarii()
+    elif 'prior_z04' in study:
+        scenarii = prior_z04_scenarii()
     return scenarii
 
 
@@ -541,3 +543,31 @@ def prior_2x2_scenarii():
                 }
     return scenarii
 
+
+# heterogeneous roots, uninformed root map (Ben, 22 Dec 2026): both classes start at ZROOT 0.40 m, so the
+# prior does not know that class 1 (x < 0.2 m) has no roots (truth 0.001 m). sd 0.05 m for both classes,
+# truncated at ZROOT_BOUNDS max 0.45 m (0.5 m = column bottom crashes CATHY). PCREF as in prior_2x2.
+PRIOR_Z04_MEAN = 0.40
+PRIOR_Z04_SIGMA = 0.05
+
+
+def prior_z04_scenarii():
+    tr = PRIOR_TRUTH['het']
+    nveg = len(tr['ZROOT'])
+    p_sd = [PRIOR_PCREF_SIGMA] * nveg
+    scenarii = {}
+    for pb in (False, True):
+        p_mean = _prior_centre(tr['PCREF'], p_sd, pb, +1)
+        scenarii[f"hetroot_Z04_P{'b' if pb else 'u'}"] = {
+            'per_type': [None, None, None],
+            'per_name': ['ic', 'ZROOT', 'PCREF'],
+            'per_nom': [IC_NOM, [PRIOR_Z04_MEAN] * nveg, list(p_mean)],
+            'per_mean': [IC_NOM, [PRIOR_Z04_MEAN] * nveg, list(p_mean)],
+            'per_sigma': [PRIOR_IC_SIGMA, [PRIOR_Z04_SIGMA] * nveg, p_sd],
+            'per_bounds': [None, [dict(ZROOT_BOUNDS)] * nveg, [dict(PCREF_BOUNDS)] * nveg],
+            'sampling_type': ['normal'] * 3,
+            'transf_type': [None, 'log-ratio', 'log-ratio'],
+            'ref_scenario': tr['ref'],
+            'listUpdateParm': ['St. var.', 'ZROOT', 'PCREF'],
+        }
+    return scenarii
