@@ -61,6 +61,8 @@ def load_scenario(study='hetsoil',**kwargs):
         scenarii = damping_scenarii()
     elif 'prior_2x2' in study:
         scenarii = prior_2x2_scenarii()
+    elif 'forcing' in study:
+        scenarii = forcing_scenarii()
     elif 'prior_z04' in study:
         scenarii = prior_z04_scenarii()
     return scenarii
@@ -570,4 +572,19 @@ def prior_z04_scenarii():
             'ref_scenario': tr['ref'],
             'listUpdateParm': ['St. var.', 'ZROOT', 'PCREF'],
         }
+    return scenarii
+
+
+# realistic forcings without PRD (Ben, 22 Dec 2026; prepare_ref_scenario_paper.FORCINGS): the heterogeneous
+# root twin with the biased prior of prior_2x2 (hetroot_Zb_Pb), against a reference run with forcing F<k>
+FORCING_KEYS = ('F1', 'F2')
+
+
+def forcing_scenarii():
+    base = prior_2x2_scenarii()['hetroot_Zb_Pb']
+    scenarii = {}
+    for k in FORCING_KEYS:
+        sc = dict(base)
+        sc['ref_scenario'] = PRIOR_TRUTH['het']['ref'] + '_' + k
+        scenarii[f'hetroot_Zb_Pb_{k}'] = sc
     return scenarii

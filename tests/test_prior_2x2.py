@@ -41,3 +41,30 @@ def test_prior_z04_starts_both_classes_at_040():
     for s in sc.values():
         assert s["per_mean"][1] == [0.40, 0.40] and s["ref_scenario"] == PRIOR_TRUTH["het"]["ref"]
         assert all(b["max"] <= 0.45 for b in s["per_bounds"][1])
+
+
+def test_forcing_study_reuses_the_biased_prior_with_new_references():
+    from rhizo_scenarii.DA_scenarii_paper import load_scenario, PRIOR_TRUTH
+
+    base = load_scenario("prior_2x2")["hetroot_Zb_Pb"]
+    sc = load_scenario("forcing")
+    assert sorted(sc) == ["hetroot_Zb_Pb_F1", "hetroot_Zb_Pb_F2"]
+    for k, s in sc.items():
+        assert s["per_mean"] == base["per_mean"] and s["per_sigma"] == base["per_sigma"]
+        assert s["ref_scenario"] == PRIOR_TRUTH["het"]["ref"] + "_" + k[-2:]
+
+
+def test_realistic_forcing_budget():
+    import numpy as np
+    from prepare_ref_scenario_paper import build_atmbc_realistic, FORCINGS
+
+    for key, f in FORCINGS.items():
+        t, v = build_atmbc_realistic(f["nb_of_days"], 3600, f["et_mm_day"], f["dose_mm"], f["dose_every_days"])
+        v = np.asarray(v)
+        assert len(t) == f["nb_of_days"] * 24
+        n_doses = len(range(0, f["nb_of_days"], f["dose_every_days"]))
+        assert np.isclose((v[v > 0] * 3600e3).sum(), n_doses * f["dose_mm"])
+        # ET: f mm/day on the days without a dose hour in daylight (one dose hour removes a bit)
+        assert abs(-(v[v < 0] * 3600e3).sum() / f["nb_of_days"] - f["et_mm_day"]) < 0.1 * f["et_mm_day"]
+        night = (np.asarray(t) % 86400) / 3600 < 5
+        assert (v[night] == 0).all()
