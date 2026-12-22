@@ -168,6 +168,10 @@ def get_cmd(argv=None):
                         help='-DAtype enkf_adaptive_loc: keep a parameter-datum covariance only where '
                              '|corr| >= locC/sqrt(N) (0 = no localisation, plain joint stochastic EnKF)',
                         default=0)
+    parser.add_argument('-noStateUpdate',type=int,
+                        help='-DAtype enkf_adaptive_loc: 1 = update the parameters only, the soil states keep '
+                             'their forecast (pyCATHY always lists the state update)',
+                        default=0)
     parser.add_argument('-parallel',type=int, 
                         help='parallel computing',
                         default=1)
@@ -220,7 +224,7 @@ if __name__ == '__main__':
     DA_type = args.DAtype
     if DA_type == 'enkf_adaptive_loc':
         import adaptive_localisation
-        adaptive_localisation.register(args.locC)
+        adaptive_localisation.register(args.locC, update_states=not args.noStateUpdate)
     prj_name = list(scenarii)[Snb] 
     
 

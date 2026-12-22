@@ -70,6 +70,8 @@ def get_cmd(argv=None):
                    help="relative ERT data error in %% (run script -dataErrPct); 0 = absolute -dataErr")
     p.add_argument("--pfLiuWest", type=float, default=0, help="PF Liu-West a (run script -pfLiuWest)")
     p.add_argument("--pfTemper", type=float, default=0, help="PF tempering N_eff fraction (-pfTemper)")
+    p.add_argument("--noStateUpdate", type=int, default=0,
+                   help="enkf_adaptive_loc: 1 = parameters-only update (run script -noStateUpdate)")
     p.add_argument("--locC", type=float, default=0,
                    help="enkf_adaptive_loc threshold factor (run script -locC); 0 = no localisation")
     p.add_argument("--out", default=None)
@@ -138,7 +140,8 @@ def run_args(args, r):
             "-openLoop", str(int(r["open_loop"])), "-DAtype", args.DAtype, "-dataErr", str(args.dataErr),
             "-damping", str(args.damping), "-parallel", "1", "-seed", str(r["seed"]),
             "-fwdNoiseLevel", str(args.fwdNoiseLevel), "-dataErrPct", str(args.dataErrPct),
-            "-pfLiuWest", str(args.pfLiuWest), "-pfTemper", str(args.pfTemper), "-locC", str(args.locC)]
+            "-pfLiuWest", str(args.pfLiuWest), "-pfTemper", str(args.pfTemper), "-locC", str(args.locC),
+            "-noStateUpdate", str(args.noStateUpdate)]
 
 
 def project_id(args, r, log_file=LOG):
@@ -149,12 +152,13 @@ def project_id(args, r, log_file=LOG):
     want = dict(study=args.study, sc=args.sc, nens=r["nens"], freq=args.freq, openLoop=int(r["open_loop"]),
                 DAtype=args.DAtype, dataErr=args.dataErr, damping=args.damping, parallel=1, seed=r["seed"],
                 fwdNoiseLevel=args.fwdNoiseLevel, dataErrPct=args.dataErrPct, pfLiuWest=args.pfLiuWest,
-                pfTemper=args.pfTemper, locC=args.locC)
+                pfTemper=args.pfTemper, locC=args.locC, noStateUpdate=args.noStateUpdate)
     # lines written before these options existed (and before the ERT survey index fix of
     # Dec 2026) have no value: they never match
     # lines written before -fwdNoiseLevel existed ran with pyCATHY's default 5 %
     log["fwdNoiseLevel"] = log.get("fwdNoiseLevel", pd.Series(np.nan, index=log.index)).fillna(5.0)
     log["locC"] = log.get("locC", pd.Series(np.nan, index=log.index)).fillna(0.0)  # before -locC: none
+    log["noStateUpdate"] = log.get("noStateUpdate", pd.Series(np.nan, index=log.index)).fillna(0)
     sel = log
     for k, v in want.items():
         if k not in log.columns:

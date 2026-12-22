@@ -47,3 +47,18 @@ def test_register_adds_the_filter():
     assert name in A.ANALYSES and name in A._PERTURBS_OBS and al.LOC_C == 1.5
     al.register(1.5)                           # idempotent
     assert list(A._PERTURBS_OBS).count(name) == 1
+
+
+def test_parameters_only_update_keeps_the_states():
+    data, R, state, param, pred = _toy()
+    np.random.seed(1)
+    out = al.enkf_adaptive_loc(data, R, state, param, pred, c=0, update_states=False)
+    np.testing.assert_array_equal(out[-2], state)          # states = forecast
+    assert abs(out[-1][0].mean() - 1.5) < 0.2               # parameters still updated
+    np.random.seed(1)
+    joint = al.enkf_adaptive_loc(data, R, state, param, pred, c=0)
+    np.testing.assert_allclose(out[-1], joint[-1])          # same parameter update as the joint filter
+    al.register(1.0, update_states=False)
+    assert al.UPDATE_STATES is False
+    al.register(1.0)
+    assert al.UPDATE_STATES is True

@@ -17,6 +17,7 @@ import numpy as np
 
 FILTER_NAME = "enkf_adaptive_loc"
 LOC_C = 1.0          # threshold factor c (threshold = c / sqrt(N)); set by register()
+UPDATE_STATES = True  # False: parameters-only update, the states keep their forecast; set by register()
 LAST_MASK_FRACTION = []   # fraction of parameter-datum pairs kept, one entry per analysis (diagnostic)
 
 
@@ -38,7 +39,7 @@ def correlation_mask(param, predict_obs, c):
 
 
 def enkf_adaptive_loc(data, data_cov, state, param, predict_obs, c=LOC_C, inflate_states=1.0,
-                      inflate_params=1.0, perturb_obs=True, perturb_obs_center=False):
+                      inflate_params=1.0, perturb_obs=True, perturb_obs_center=False, update_states=True):
     """Joint stochastic EnKF; parameter cross-covariance masked by `correlation_mask`.
 
     state (n_state, N), param (n_param, N), predict_obs (n_obs, N), data (n_obs,), data_cov (n_obs, n_obs)
@@ -58,11 +59,12 @@ def enkf_adaptive_loc(data, data_cov, state, param, predict_obs, c=LOC_C, inflat
         innov = innov + _sample_obs_noise(data_cov, N, perturb_obs_center)
     Poo = B @ B.T / (N - 1)
     w = np.linalg.solve(Poo + R, innov)
-    analysis = state + (A @ B.T / (N - 1)) @ w
+    # update_states=False: parameters-only EnKF, the states are not touched (forecast kept)
+    analysis = state + (A @ B.T / (N - 1)) @ w if update_states else np.array(state, float, copy=True)
     mask = correlation_mask(param, predict_obs, c)
     LAST_MASK_FRACTION.append(float(mask.mean()) if mask.size else 1.0)
     analysis_param = param + ((Ap @ B.T / (N - 1)) * mask) @ w
-    if inflate_states != 1.0:
+    if inflate_states != 1.0 and update_states:
         m = analysis.mean(1, keepdims=True)
         analysis = m + inflate_states * (analysis - m)
     if inflate_params != 1.0:
@@ -79,14 +81,17 @@ def _adapter(data, data_cov, param, state, prediction, config):
     p = np.asarray(param, float)
     r = enkf_adaptive_loc(data, data_cov, state, p, prediction, c=LOC_C,
                           inflate_states=config.inflation_states, inflate_params=config.inflation_params,
-                          perturb_obs=config.perturb_obs, perturb_obs_center=config.perturb_obs_center)
+                          perturb_obs=config.perturb_obs, perturb_obs_center=config.perturb_obs_center,
+                          update_states=UPDATE_STATES)
     return _from_enkf(r, transpose_param=True)
 
 
-def register(c=1.0):
-    """Add the filter to pyCATHY's analysis registry (idempotent); sets the threshold factor c."""
-    global LOC_C
+def register(c=1.0, update_states=True):
+    """Add the filter to pyCATHY's analysis registry (idempotent); sets the threshold factor c and
+    whether the states are updated (False: parameters only)."""
+    global LOC_C, UPDATE_STATES
     LOC_C = float(c)
+    UPDATE_STATES = bool(update_states)
     from pyCATHY.DA import analysis as A
 
     A.ANALYSES[FILTER_NAME] = _adapter
