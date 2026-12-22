@@ -71,7 +71,7 @@ def ert_file_indices(n_times, freq):
     return idx
 
 
-def build_da_config(args, seed=None):
+def build_da_config(args, seed=None, localisation_matrix=None):
     """DA options of the run (pyCATHY `DAConfig`, new pyCATHY defaults otherwise).
 
     `-damping` was passed as `alpha` (inflation) to the analysis by the old pyCATHY;
@@ -86,12 +86,13 @@ def build_da_config(args, seed=None):
         # with temper >= threshold the PF never resamples and the parameters never move
         raise ValueError(f"-pfTemper {temper} must be < the PF resampling threshold "
                          f"{AnalysisConfig().pf_resample_threshold}")
-    if liu_west > 0 or temper > 0:
+    if liu_west > 0 or temper > 0 or localisation_matrix is not None:
         # particle filter: Liu-West kernel on the parameters after resampling (instead of
         # the additive jitter) and likelihood tempering (N_eff >= frac * N) against degeneracy
         analysis = AnalysisConfig(inflation_states=args.damping,
                                   pf_liu_west_a=liu_west if liu_west > 0 else None,
-                                  pf_temper_neff_frac=temper if temper > 0 else None)
+                                  pf_temper_neff_frac=temper if temper > 0 else None,
+                                  localisation_matrix=localisation_matrix)
     return DAConfig(
         inflation=args.damping,
         threshold_rejected=80,
@@ -168,6 +169,10 @@ def get_cmd(argv=None):
                         help='-DAtype enkf_adaptive_loc: keep a parameter-datum covariance only where '
                              '|corr| >= locC/sqrt(N) (0 = no localisation, plain joint stochastic EnKF)',
                         default=0)
+    parser.add_argument('-locType',type=str, choices=['corr', 'data'],
+                        help='-DAtype enkf_adaptive_loc: corr = covariance localisation (-locC only); data = '
+                             'each root class parameter is updated only from the quadrupoles over its class',
+                        default='corr', required=False)
     parser.add_argument('-noStateUpdate',type=int,
                         help='-DAtype enkf_adaptive_loc: 1 = update the parameters only, the soil states keep '
                              'their forecast (pyCATHY always lists the state update)',
@@ -406,6 +411,21 @@ if __name__ == '__main__':
                                                                   NENS
                                                                   )
     print('parameters updated:', list_parm2update)
+
+    # data-exclusion localisation: each root class parameter sees only the quadrupoles over its class
+    loc_matrix = None
+    if DA_type == 'enkf_adaptive_loc' and args.locType == 'data':
+        import adaptive_localisation
+        import pygimli as pg
+        seq = pg.DataContainerERT(sequenceERT)
+        abmn = np.vstack([np.array(seq[k], int) for k in 'abmn']).T
+        quad_zone = adaptive_localisation.quadrupole_zones(np.array(seq.sensorPositions())[:, 0], abmn,
+                                                           solution_parm['veg_map'],
+                                                           solution_parm['dem_parameters']['delta_x'])
+        param_names = [p for p in list_parm2update if p != rhizo_tools.STATE_UPDATE]
+        loc_matrix = adaptive_localisation.zone_mask(param_names, quad_zone)
+        print('data-exclusion localisation: quadrupoles per class', np.bincount(quad_zone),
+              '; data seen per parameter', dict(zip(param_names, loc_matrix.sum(1).tolist())))
     
     #%%
     var_per_dict_stacked = {}
@@ -492,7 +512,7 @@ if __name__ == '__main__':
                               list_parm2update=list_parm2update,
                               DA_type=DA_type, #'pf', # default
                               dict_parm_pert=var_per_dict_stacked,
-                              config=build_da_config(args),
+                              config=build_da_config(args, localisation_matrix=loc_matrix),
                               )
     
     

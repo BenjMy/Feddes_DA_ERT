@@ -12,6 +12,13 @@ stochastic EnKF (the control).
 
 Registered in pyCATHY's analysis registry as ``enkf_adaptive_loc``; the threshold factor is the
 module-level ``LOC_C`` (set by ``register(c)``), so the pyCATHY config classes stay untouched.
+
+Data-exclusion localisation (``-locType data``): a fixed geometric mask instead. Each parameter of
+root class z (pyCATHY key ending in z, e.g. ZROOT1, PCREF1) is updated only from the quadrupoles
+whose 4-electrode centre lies over class z (``quadrupole_zones`` + ``zone_mask``): a local analysis
+with only those data, so the excluded data enter neither the covariance nor the solve. The mask goes to
+pyCATHY as ``AnalysisConfig.localisation_matrix`` (n_param, n_obs), so pyCATHY drops the columns of
+the quadrupoles removed by its ERT quality mask. Both masks multiply when c > 0 too.
 """
 import numpy as np
 
@@ -38,8 +45,36 @@ def correlation_mask(param, predict_obs, c):
     return np.abs(rho) >= c / np.sqrt(N)
 
 
+def quadrupole_zones(sensor_x, abmn, veg_map, delta_x):
+    """Root class index (0-based, veg_map value - 1) under the x centre of each quadrupole's 4 electrodes.
+
+    sensor_x (n_elec,), abmn (n_quad, 4) electrode indices, veg_map (ny, nx) classes 1..n (uniform in y
+    in the rhizotron), delta_x cell width (m).
+    """
+    veg = np.asarray(veg_map)
+    cx = np.asarray(sensor_x, float)[np.asarray(abmn, int)].mean(1)
+    col = np.clip(np.floor(cx / delta_x + 1e-9).astype(int), 0, veg.shape[1] - 1)
+    # class of a cell column: its most frequent class over y
+    col_class = np.array([np.bincount(veg[:, j].astype(int)).argmax() for j in range(veg.shape[1])])
+    return col_class[col] - 1
+
+
+def zone_mask(param_names, quad_zone):
+    """(n_param, n_quad) boolean: a parameter whose key ends in a digit z sees only class-z quadrupoles
+    (when z is one of the classes in quad_zone); any other parameter sees all of them."""
+    quad_zone = np.asarray(quad_zone)
+    classes = set(np.unique(quad_zone).tolist())
+    rows = []
+    for p in param_names:
+        z = int(p[-1]) if p[-1:].isdigit() else None
+        rows.append(quad_zone == z if (z is not None and z in classes and len(classes) > 1)
+                    else np.ones(quad_zone.size, dtype=bool))
+    return np.array(rows, dtype=bool).reshape(len(param_names), quad_zone.size)
+
+
 def enkf_adaptive_loc(data, data_cov, state, param, predict_obs, c=LOC_C, inflate_states=1.0,
-                      inflate_params=1.0, perturb_obs=True, perturb_obs_center=False, update_states=True):
+                      inflate_params=1.0, perturb_obs=True, perturb_obs_center=False, update_states=True,
+                      fixed_mask=None):
     """Joint stochastic EnKF; parameter cross-covariance masked by `correlation_mask`.
 
     state (n_state, N), param (n_param, N), predict_obs (n_obs, N), data (n_obs,), data_cov (n_obs, n_obs)
@@ -62,8 +97,25 @@ def enkf_adaptive_loc(data, data_cov, state, param, predict_obs, c=LOC_C, inflat
     # update_states=False: parameters-only EnKF, the states are not touched (forecast kept)
     analysis = state + (A @ B.T / (N - 1)) @ w if update_states else np.array(state, float, copy=True)
     mask = correlation_mask(param, predict_obs, c)
+    Cpd = Ap @ B.T / (N - 1)
+    if fixed_mask is None:
+        analysis_param = param + (Cpd * mask) @ w
+    else:
+        # data exclusion: a local analysis per group of parameters that see the same data subset S,
+        # gain C_pd[:, S] (C_dd[S, S] + R[S, S])^-1 (the excluded data do not enter the solve either)
+        fixed_mask = np.asarray(fixed_mask).astype(bool)
+        if fixed_mask.shape != mask.shape:
+            raise ValueError(f"localisation mask {fixed_mask.shape} does not match (n_param, n_obs) {mask.shape}")
+        analysis_param = np.array(param, float, copy=True)
+        for row in np.unique(fixed_mask, axis=0):
+            S = np.flatnonzero(row)
+            if S.size == 0:
+                continue
+            ip = np.flatnonzero((fixed_mask == row).all(1))
+            wS = w if S.size == row.size else np.linalg.solve(Poo[np.ix_(S, S)] + R[np.ix_(S, S)], innov[S])
+            analysis_param[ip] += (Cpd[np.ix_(ip, S)] * mask[np.ix_(ip, S)]) @ wS
+        mask = mask & fixed_mask
     LAST_MASK_FRACTION.append(float(mask.mean()) if mask.size else 1.0)
-    analysis_param = param + ((Ap @ B.T / (N - 1)) * mask) @ w
     if inflate_states != 1.0 and update_states:
         m = analysis.mean(1, keepdims=True)
         analysis = m + inflate_states * (analysis - m)
@@ -82,7 +134,8 @@ def _adapter(data, data_cov, param, state, prediction, config):
     r = enkf_adaptive_loc(data, data_cov, state, p, prediction, c=LOC_C,
                           inflate_states=config.inflation_states, inflate_params=config.inflation_params,
                           perturb_obs=config.perturb_obs, perturb_obs_center=config.perturb_obs_center,
-                          update_states=UPDATE_STATES)
+                          update_states=UPDATE_STATES,
+                          fixed_mask=getattr(config, "localisation_matrix", None))
     return _from_enkf(r, transpose_param=True)
 
 

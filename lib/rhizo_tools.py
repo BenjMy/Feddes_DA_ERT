@@ -1376,6 +1376,8 @@ def backup_simulog_DA(DAinputs,scenarii, Snb, path2prj='../data/'):
         results_df['locC'] = results_df['locC'].fillna(0.0)
     if 'noStateUpdate' in results_df.columns:  # lines before -noStateUpdate existed: states updated
         results_df['noStateUpdate'] = results_df['noStateUpdate'].fillna(0)
+    if 'locType' in results_df.columns:  # lines before -locType existed: covariance localisation
+        results_df['locType'] = results_df['locType'].fillna('corr')
     values = results_df_new[cols2check].values
     print((results_df[cols2check] == values).T)    
     matching_index = results_df.index[(results_df[cols2check] == values).all(axis=1)].tolist()

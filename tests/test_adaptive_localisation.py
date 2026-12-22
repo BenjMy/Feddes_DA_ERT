@@ -62,3 +62,46 @@ def test_parameters_only_update_keeps_the_states():
     assert al.UPDATE_STATES is False
     al.register(1.0)
     assert al.UPDATE_STATES is True
+
+
+def test_quadrupole_zones_follow_the_root_map():
+    veg = np.array([[1, 1, 1, 1, 2, 2, 2, 2, 2]] * 3)       # class 1 at x < 0.2 m (cells of 0.05 m)
+    x = np.array([0.05, 0.1, 0.15, 0.25, 0.3, 0.35, 0.4, 0.2])
+    abmn = np.array([[0, 1, 2, 1], [3, 4, 5, 6], [2, 7, 3, 4], [0, 1, 4, 5]])
+    z = al.quadrupole_zones(x, abmn, veg, 0.05)
+    # centres 0.1125, 0.325, 0.2375, 0.2 (on the boundary: class 2)
+    assert z.tolist() == [0, 1, 1, 1]
+
+
+def test_zone_mask_rows():
+    zone = np.array([0, 0, 1, 1, 1])
+    m = al.zone_mask(["ZROOT0", "ZROOT1", "PCREF0", "PCREF1", "Ks"], zone)
+    assert m.shape == (5, 5)
+    assert m[0].tolist() == [True, True, False, False, False]
+    assert m[3].tolist() == [False, False, True, True, True]
+    assert m[4].all()                                        # no class digit: sees all data
+    assert al.zone_mask(["ZROOT0"], np.zeros(4, int)).all()  # one class only (uniform roots): no exclusion
+
+
+def test_data_exclusion_keeps_other_class_data_out():
+    rng = np.random.default_rng(3)
+    N, n = 32, 40
+    p0, p1 = rng.normal(0, 1, N), rng.normal(0, 1, N)
+    zone = np.r_[np.zeros(n // 2, int), np.ones(n // 2, int)]
+    pred = np.vstack([np.outer(np.ones(n // 2), p0), np.outer(np.ones(n // 2), p1)]) + 0.05 * rng.normal(size=(n, N))
+    data = np.r_[np.full(n // 2, 1.0), np.full(n // 2, -1.0)]
+    R = np.full(n, 0.05 ** 2)
+    state = rng.normal(0, 1, (3, N))
+    param = np.vstack([p0, p1])
+    mask = al.zone_mask(["ZROOT0", "ZROOT1"], zone)
+    np.random.seed(0)
+    out = al.enkf_adaptive_loc(data, R, state, param, pred, c=0, fixed_mask=mask)[-1]
+    assert abs(out[0].mean() - 1.0) < 0.2 and abs(out[1].mean() + 1.0) < 0.2
+    # the update of p0 uses only class-0 data: changing the class-1 data does not change p0
+    np.random.seed(0)
+    out2 = al.enkf_adaptive_loc(np.r_[data[: n // 2], data[n // 2:] + 5], R, state, param, pred, c=0,
+                                fixed_mask=mask)[-1]
+    np.testing.assert_allclose(out2[0], out[0])
+    assert not np.allclose(out2[1], out[1])
+    with pytest.raises(ValueError):
+        al.enkf_adaptive_loc(data, R, state, param, pred, c=0, fixed_mask=mask[:, :5])
