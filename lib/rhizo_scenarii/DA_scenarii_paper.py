@@ -61,6 +61,8 @@ def load_scenario(study='hetsoil',**kwargs):
         scenarii = damping_scenarii()
     elif 'prior_2x2' in study:
         scenarii = prior_2x2_scenarii()
+    elif 'zroot_only' in study:
+        scenarii = zroot_only_scenarii()
     elif 'forcing' in study:
         scenarii = forcing_scenarii()
     elif 'prior_z04' in study:
@@ -587,4 +589,29 @@ def forcing_scenarii():
         sc = dict(base)
         sc['ref_scenario'] = PRIOR_TRUTH['het']['ref'] + '_' + k
         scenarii[f'hetroot_Zb_Pb_{k}'] = sc
+    return scenarii
+
+
+# ZROOT only (Ben, 23 Dec 2026: "forget about pcref in all runs"): PCREF is not estimated; it stays at its
+# true value (-5 m, Ben's choice) in every member (sd 0, not in the update list). Priors: the biased one of
+# prior_2x2 (Zb: ZROOT0 0.03, ZROOT1 0.32) and the uninformed one of prior_z04 (both classes 0.40), against
+# the 3-day reference ('paper') and the 14-day forcings F1/F2.
+ZROOT_ONLY_FORCINGS = ('paper', 'F1', 'F2')
+
+
+def zroot_only_scenarii():
+    tr = PRIOR_TRUTH['het']
+    nveg = len(tr['ZROOT'])
+    priors = {'Zb': prior_2x2_scenarii()['hetroot_Zb_Pu'], 'Z04': prior_z04_scenarii()['hetroot_Z04_Pu']}
+    scenarii = {}
+    for forcing in ZROOT_ONLY_FORCINGS:
+        ref = tr['ref'] if forcing == 'paper' else tr['ref'] + '_' + forcing
+        for pk, base in priors.items():
+            sc = {k: (list(v) if isinstance(v, list) else v) for k, v in base.items()}
+            sc['per_nom'][2] = list(tr['PCREF'])
+            sc['per_mean'][2] = list(tr['PCREF'])
+            sc['per_sigma'][2] = [0.0] * nveg
+            sc['ref_scenario'] = ref
+            sc['listUpdateParm'] = ['St. var.', 'ZROOT']
+            scenarii[f'hetroot_{pk}_zonly_{forcing}'] = sc
     return scenarii

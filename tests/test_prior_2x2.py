@@ -68,3 +68,15 @@ def test_realistic_forcing_budget():
         assert abs(-(v[v < 0] * 3600e3).sum() / f["nb_of_days"] - f["et_mm_day"]) < 0.1 * f["et_mm_day"]
         night = (np.asarray(t) % 86400) / 3600 < 5
         assert (v[night] == 0).all()
+
+
+def test_zroot_only_keeps_pcref_at_truth():
+    from rhizo_scenarii.DA_scenarii_paper import load_scenario, PRIOR_TRUTH
+
+    sc = load_scenario("zroot_only")
+    assert len(sc) == 6 and list(sc)[0] == "hetroot_Zb_zonly_paper"
+    for name, s in sc.items():
+        assert s["listUpdateParm"] == ["St. var.", "ZROOT"]
+        assert s["per_mean"][2] == [-5.0, -5.0] and s["per_sigma"][2] == [0.0, 0.0]
+        forcing = name.rsplit("_", 1)[1]
+        assert s["ref_scenario"] == PRIOR_TRUTH["het"]["ref"] + ("" if forcing == "paper" else "_" + forcing)
