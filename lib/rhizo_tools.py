@@ -1380,6 +1380,8 @@ def backup_simulog_DA(DAinputs,scenarii, Snb, path2prj='../data/'):
         results_df['locType'] = results_df['locType'].fillna('corr')
     if 'dtmin' in results_df.columns:  # lines before -dtmin existed: 100 s
         results_df['dtmin'] = results_df['dtmin'].fillna(1e2)
+    if 'capHead' in results_df.columns:  # lines before -capHead existed: no cap
+        results_df['capHead'] = results_df['capHead'].fillna(1e9)
     values = results_df_new[cols2check].values
     print((results_df[cols2check] == values).T)    
     matching_index = results_df.index[(results_df[cols2check] == values).all(axis=1)].tolist()

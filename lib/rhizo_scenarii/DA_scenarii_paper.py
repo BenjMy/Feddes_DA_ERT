@@ -596,7 +596,7 @@ def forcing_scenarii():
 # true value (-5 m, Ben's choice) in every member (sd 0, not in the update list). Priors: the biased one of
 # prior_2x2 (Zb: ZROOT0 0.03, ZROOT1 0.32) and the uninformed one of prior_z04 (both classes 0.40), against
 # the 3-day reference ('paper') and the 14-day forcings F1/F2.
-ZROOT_ONLY_FORCINGS = ('paper', 'F1', 'F2')
+ZROOT_ONLY_FORCINGS = ('paper', 'F1', 'F2', 'F1L')   # F1L = F1 over 28 days (sc 6-7)
 
 
 def zroot_only_scenarii():

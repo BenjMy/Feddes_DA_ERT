@@ -72,6 +72,8 @@ def get_cmd(argv=None):
     p.add_argument("--pfTemper", type=float, default=0, help="PF tempering N_eff fraction (-pfTemper)")
     p.add_argument("--noStateUpdate", type=int, default=0,
                    help="enkf_adaptive_loc: 1 = parameters-only update (run script -noStateUpdate)")
+    p.add_argument("--capHead", type=float, default=1e9,
+                   help="cap (m) on the analysed pressure heads (run script -capHead); 1e9 = no cap")
     p.add_argument("--dtmin", type=float, default=1e2,
                    help="smallest CATHY time step of the DA runs (run script -dtmin), s; 0.01 for forcings F1/F2")
     p.add_argument("--locType", choices=["corr", "data"], default="corr",
@@ -146,7 +148,7 @@ def run_args(args, r):
             "-damping", str(args.damping), "-parallel", "1", "-seed", str(r["seed"]),
             "-fwdNoiseLevel", str(args.fwdNoiseLevel), "-dataErrPct", str(args.dataErrPct),
             "-pfLiuWest", str(args.pfLiuWest), "-pfTemper", str(args.pfTemper), "-locC", str(args.locC),
-            "-noStateUpdate", str(args.noStateUpdate), "-locType", args.locType, "-dtmin", str(args.dtmin)]
+            "-noStateUpdate", str(args.noStateUpdate), "-locType", args.locType, "-dtmin", str(args.dtmin), "-capHead", str(args.capHead)]
 
 
 def project_id(args, r, log_file=LOG):
@@ -158,7 +160,7 @@ def project_id(args, r, log_file=LOG):
                 DAtype=args.DAtype, dataErr=args.dataErr, damping=args.damping, parallel=1, seed=r["seed"],
                 fwdNoiseLevel=args.fwdNoiseLevel, dataErrPct=args.dataErrPct, pfLiuWest=args.pfLiuWest,
                 pfTemper=args.pfTemper, locC=args.locC, noStateUpdate=args.noStateUpdate,
-                locType=args.locType, dtmin=args.dtmin)
+                locType=args.locType, dtmin=args.dtmin, capHead=args.capHead)
     # lines written before these options existed (and before the ERT survey index fix of
     # Dec 2026) have no value: they never match
     # lines written before -fwdNoiseLevel existed ran with pyCATHY's default 5 %
@@ -167,6 +169,7 @@ def project_id(args, r, log_file=LOG):
     log["noStateUpdate"] = log.get("noStateUpdate", pd.Series(np.nan, index=log.index)).fillna(0)
     log["locType"] = log.get("locType", pd.Series(np.nan, index=log.index)).fillna("corr")
     log["dtmin"] = log.get("dtmin", pd.Series(np.nan, index=log.index)).fillna(1e2)
+    log["capHead"] = log.get("capHead", pd.Series(np.nan, index=log.index)).fillna(1e9)
     sel = log
     for k, v in want.items():
         if k not in log.columns:

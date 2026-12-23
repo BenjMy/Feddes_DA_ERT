@@ -74,7 +74,7 @@ def test_zroot_only_keeps_pcref_at_truth():
     from rhizo_scenarii.DA_scenarii_paper import load_scenario, PRIOR_TRUTH
 
     sc = load_scenario("zroot_only")
-    assert len(sc) == 6 and list(sc)[0] == "hetroot_Zb_zonly_paper"
+    assert len(sc) == 8 and list(sc)[0] == "hetroot_Zb_zonly_paper" and list(sc)[7] == "hetroot_Z04_zonly_F1L"
     for name, s in sc.items():
         assert s["listUpdateParm"] == ["St. var.", "ZROOT"]
         assert s["per_mean"][2] == [-5.0, -5.0] and s["per_sigma"][2] == [0.0, 0.0]

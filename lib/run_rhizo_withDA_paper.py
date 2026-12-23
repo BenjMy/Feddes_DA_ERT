@@ -173,6 +173,10 @@ def get_cmd(argv=None):
                         help='-DAtype enkf_adaptive_loc: corr = covariance localisation (-locC only); data = '
                              'each root class parameter is updated only from the quadrupoles over its class',
                         default='corr', required=False)
+    parser.add_argument('-capHead',type=float,
+                        help='cap (m) on the analysed pressure heads before CATHY restarts (sequential DA); '
+                             'default 1e9 = no cap. -0.01 for the F1/F2 forcing runs (heads > 0 crashed CATHY)',
+                        default=1e9, required=False)
     parser.add_argument('-dtmin',type=float,
                         help='smallest (and initial) CATHY time step of the DA runs, s. 100 s is too long for '
                              'the 20 mm irrigation of the forcings F1/F2 (CATHY stops at the first step): use 0.01',
@@ -234,6 +238,9 @@ if __name__ == '__main__':
     if DA_type == 'enkf_adaptive_loc':
         import adaptive_localisation
         adaptive_localisation.register(args.locC, update_states=not args.noStateUpdate)
+    if args.capHead < 1e9:
+        import state_cap
+        state_cap.install(args.capHead)   # after any filter registration, so it is wrapped too
     prj_name = list(scenarii)[Snb] 
     
 

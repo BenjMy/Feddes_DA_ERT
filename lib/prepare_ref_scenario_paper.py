@@ -50,6 +50,7 @@ def build_atmbc_input_ref_synthetic(sc,forcing,name):
 FORCINGS = {
     'F1': dict(nb_of_days=14, et_mm_day=5.0, dose_mm=20.0, dose_every_days=7),   # experiment-like
     'F2': dict(nb_of_days=14, et_mm_day=8.0, dose_mm=20.0, dose_every_days=7),   # high demand
+    'F1L': dict(nb_of_days=28, et_mm_day=5.0, dose_mm=20.0, dose_every_days=7),  # F1 over 4 weeks (23 Dec)
 }
 
 
