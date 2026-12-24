@@ -1,6 +1,7 @@
 """Scores of the assimilation runs of a benchmark stage.
 
     python score.py -stage 1
+    python score.py -stage lift
 
 Writes DATA/score_stage<n>.csv, one row per run and plant:
   estimate, sd   ensemble mean and standard deviation of ZROOT after the last update (m)
@@ -8,7 +9,9 @@ Writes DATA/score_stage<n>.csv, one row per run and plant:
   recovered      error within config.TOLERANCE
   covered        the truth lies in the 5 to 95 % range of the members
   first_update   first update (day or iteration) from which the error stays within the tolerance
-and prints the mean over the seeds of every combination of options.
+and prints the mean over the seeds of every combination of options. For the agroforestry line the rows are the
+tree depth, the crop depth (m) and the lift conductance (1e-9 1/s).
+
 """
 import argparse
 import json
@@ -69,12 +72,37 @@ def score_stage(stage):
     return pd.concat(out, ignore_index=True) if out else pd.DataFrame()
 
 
+def score_lift():
+    """One row per run and parameter of the agroforestry stage."""
+    out = []
+    for case in run_benchmark.STAGES['lift']():
+        if not run_benchmark.finished(case):
+            continue
+        with open(os.path.join(run_benchmark.folder(case), 'run.json')) as f:
+            info = json.load(f)
+        table = pd.read_csv(os.path.join(run_benchmark.folder(case), 'params.csv'))
+        names = [c for c in table if c not in ('update', 'member')]
+        last = table[table['update'] == table['update'].max()][names]
+        for name, truth in zip(names, info['truth']):
+            lo, hi = last[name].quantile([0.05, 0.95])
+            out.append({'lift': info['lift'], 'surveys': info['surveys'], 'noise': info['noise'], 'seed': info['seed'],
+                        'parameter': name, 'truth': truth, 'estimate': last[name].mean(), 'sd': last[name].std(),
+                        'error': abs(last[name].mean() - truth), 'covered': bool(lo <= truth <= hi),
+                        'minutes': info['minutes'], 'members_left': info['members_left']})
+    return pd.DataFrame(out)
+
+
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('-stage', type=int, default=1, choices=list(run_benchmark.STAGES))
+    p.add_argument('-stage', default='1', choices=list(run_benchmark.STAGES))
     a = p.parse_args()
-    t = score_stage(a.stage)
+    t = score_lift() if a.stage == 'lift' else score_stage(a.stage)
     if t.empty:
         raise SystemExit('no finished run')
     t.to_csv(os.path.join(cfg.DATA, f'score_stage{a.stage}.csv'), index=False, float_format='%.4f')
-    print(summary(t).to_string())
+    if a.stage == 'lift':
+        print(t.groupby(['parameter', 'lift', 'noise', 'surveys']).agg(
+            runs=('seed', 'nunique'), truth=('truth', 'mean'), estimate=('estimate', 'mean'), error=('error', 'mean'),
+            sd=('sd', 'mean'), covered=('covered', 'mean')).round(3).to_string())
+    else:
+        print(summary(t).to_string())

@@ -359,7 +359,7 @@ def da_figure(names):
     save(fig, 'fig5_da_zroot.png')
 
 
-def benchmark_figure(stage=1):
+def benchmark_figure(stage='1'):
     """Error of the final ZROOT by method and localisation (columns), one dot per seed, one colour per plant."""
     import score
 
@@ -389,7 +389,7 @@ def benchmark_figure(stage=1):
                 Patch(color=BLUE, label='recovered within 5 cm'),
                 Patch(color='#9aa5b1', label='truth inside the 5 to 95 % range of the members'),
                 Line2D([], [], color=MUTED, ls=':', label='90 %, expected for a correct range')], ncol=2)
-    save(fig, f'fig{10 + stage}_benchmark_stage{stage}.png')
+    save(fig, 'fig11_benchmark_stage1.png')
 
 
 def lift_figure(days=(8, 17, 26), n_days=28, step_h=3):

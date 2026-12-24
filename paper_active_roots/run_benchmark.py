@@ -3,8 +3,9 @@
     python run_benchmark.py -stage 1            run what is missing
     python run_benchmark.py -stage 1 -list      only show the state of the cases
     python run_benchmark.py -stage 1 -copy DIR  also copy the small result files of each case to DIR
+    python run_benchmark.py -stage lift         agroforestry line with hydraulic lift (agroforestry.py)
 
-Every case is a run_da.py call in its own process and uses all the cores. A case that fails is reported with the
+Every case is a run_da.py (or agroforestry.py) call in its own process and uses all the cores. A case that fails is reported with the
 end of its log (DATA/da/<name>/log.txt) and the next one starts.
 """
 import argparse
@@ -13,6 +14,7 @@ import shutil
 import subprocess
 import sys
 
+import agroforestry
 import config as cfg
 import run_da
 
@@ -37,12 +39,24 @@ def stage_2():
     return [f'{c} -seed {s}' for s in SEEDS for c in cases]
 
 
-STAGES = {1: stage_1, 2: stage_2}
+def stage_lift():
+    """Hydraulic lift in the truth and the model, or in one of them; survey hours; data quality."""
+    return [f'-lift {lift} -surveys {surveys} {noise} -method enkf -loc covariance -seed {s}'
+            for s in SEEDS for lift in ('both', 'truth', 'model') for surveys in agroforestry.SURVEY_HOURS
+            for noise in ('-noise 2', NOISE)]
+
+
+STAGES = {'1': stage_1, '2': stage_2, 'lift': stage_lift}
 RESULTS = ('run.json', 'params.csv', 'states.npz')
 
 
 def folder(case):
-    return os.path.join(cfg.DATA, 'da', run_da.run_name(run_da.parse(case.split())))
+    if '-lift' in case:
+        a = agroforestry.parse(case.split())
+        name = agroforestry.Agroforestry(a.lift).run_name(a)
+    else:
+        name = run_da.run_name(run_da.parse(case.split()))
+    return os.path.join(cfg.DATA, 'da', name)
 
 
 def finished(case):
@@ -56,7 +70,8 @@ def main(stage, copy=None):
             os.makedirs(out, exist_ok=True)
             print('start', os.path.basename(out), flush=True)
             with open(os.path.join(out, 'log.txt'), 'w') as log:
-                subprocess.run([sys.executable, 'run_da.py'] + case.split(), cwd=cfg.HERE, stdout=log,
+                script = 'agroforestry.py' if '-lift' in case else 'run_da.py'
+                subprocess.run([sys.executable, script] + case.split(), cwd=cfg.HERE, stdout=log,
                                stderr=subprocess.STDOUT)
             if not finished(case):
                 with open(os.path.join(out, 'log.txt')) as log:
@@ -72,7 +87,7 @@ def main(stage, copy=None):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('-stage', type=int, default=1, choices=list(STAGES))
+    p.add_argument('-stage', default='1', choices=list(STAGES))
     p.add_argument('-list', action='store_true')
     p.add_argument('-copy', default=None)
     a = p.parse_args()
