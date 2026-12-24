@@ -128,3 +128,16 @@ def test_dry_run(tmp_path, capsys):
     assert es.main(["--dry-run", "--nens", "8", "16", "--seeds", "1", "2", "--out", str(tmp_path)]) == 0
     out = capsys.readouterr().out
     assert "6 runs in the grid, 6 to do" in out and "N16_s1_OL" in out
+
+
+def test_results_exist(tmp_path):
+    import ensemble_size_study as ess
+
+    assert not ess.results_exist(None, data_dir=str(tmp_path))
+    (tmp_path / "7").mkdir()
+    assert not ess.results_exist(7, data_dir=str(tmp_path))      # project folder but no results
+    (tmp_path / "7" / "7_run.json").write_text("{}")
+    assert ess.results_exist(7, data_dir=str(tmp_path))
+    (tmp_path / "8").mkdir()
+    (tmp_path / "8" / "8_df.pkl").write_bytes(b"")
+    assert ess.results_exist("8", data_dir=str(tmp_path))       # old layout

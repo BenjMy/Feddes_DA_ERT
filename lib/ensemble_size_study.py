@@ -180,6 +180,14 @@ def project_id(args, r, log_file=LOG):
     return str(sel.sort_values("datetime")["id"].iloc[-1])
 
 
+def results_exist(pid, data_dir=os.path.join(HERE, "..", "data")):
+    """True when project `pid` has written its DA results (new <id>_run.json or old <id>_df.pkl)."""
+    if pid is None:
+        return False
+    d = os.path.join(data_dir, str(pid))
+    return any(os.path.isfile(os.path.join(d, f"{pid}{suffix}")) for suffix in ("_run.json", "_df.pkl"))
+
+
 def run_one(args, r, out):
     from smoke_test_da import move_stale_project
 
@@ -194,8 +202,13 @@ def run_one(args, r, out):
             rc = subprocess.run(cmd, cwd=HERE, stdout=f, stderr=subprocess.STDOUT, timeout=args.timeout).returncode
         except subprocess.TimeoutExpired:
             rc = "timeout"
+    pid = project_id(args, r)
     status = "ok" if rc == 0 else f"failed ({rc})"
-    return dict(key=run_key(r), **r, id=project_id(args, r), status=status,
+    if status == "ok" and not results_exist(pid):
+        # the run script exits 0 also when it stops early (e.g. CATHY's source could not be
+        # downloaded): without result files the run is not done
+        status = "failed (no results)"
+    return dict(key=run_key(r), **r, id=pid, status=status,
                 wall_s=round(time.time() - t0), finished=time.strftime("%Y-%m-%d %H:%M"))
 
 
