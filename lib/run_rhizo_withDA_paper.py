@@ -71,6 +71,18 @@ def ert_file_indices(n_times, freq):
     return idx
 
 
+def sequential_survey_indices(idx, times):
+    """Surveys handed to pyCATHY's sequential filters (EnKF, PF).
+
+    run_DA_sequential makes an analysis at the END of each model window, i.e. never
+    at t = 0, but takes the observations by counter (list(dict_obs)[k]). With the
+    t = 0 survey in dict_obs, analysis k compared the state at time t_k with the
+    survey of t_(k-1) (a lag of one survey interval, 6 h with -freq 6). Dropping
+    the t = 0 survey aligns them. ES-MDA matches by time stamp and keeps it.
+    """
+    return [i for i in idx if times[i] > 0]
+
+
 def build_da_config(args, seed=None, localisation_matrix=None):
     """DA options of the run (pyCATHY `DAConfig`, new pyCATHY defaults otherwise).
 
@@ -173,6 +185,9 @@ def get_cmd(argv=None):
                         help='-DAtype enkf_adaptive_loc: corr = covariance localisation (-locC only); data = '
                              'each root class parameter is updated only from the quadrupoles over its class',
                         default='corr', required=False)
+    parser.add_argument('-obsAlign',type=int,
+                        help='1: drop the t=0 survey for sequential filters so analysis k uses the survey '
+                             'at the end of window k (fix 24 Dec 2026); 0: old 1-survey lag', default=1)
     parser.add_argument('-capHead',type=float,
                         help='cap (m) on the analysed pressure heads before CATHY restarts (sequential DA); '
                              'default 1e9 = no cap. -0.01 for the F1/F2 forcing runs (heads > 0 crashed CATHY)',
@@ -290,6 +305,8 @@ if __name__ == '__main__':
     
     #%% Resampling
     resample = ert_file_indices(len(times), args.freq)
+    if args.DAtype != 'esmda' and args.obsAlign:
+        resample = sequential_survey_indices(resample, times)
     time_sampled = [times[i] for i in resample]
     # solution_parm['forcing'] = [solution_parm['forcing'][i] for i in resample]
     # solution_parm['forcing']  = [solution_parm['forcing'][i] for i in resample]

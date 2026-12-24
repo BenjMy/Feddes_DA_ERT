@@ -218,3 +218,11 @@ def test_pf_tempering_must_leave_room_for_resampling():
     with pytest.raises(ValueError):
         run.build_da_config(run.get_cmd(["-DAtype", "pf", "-pfTemper", "0.5"]))
     assert run.build_da_config(run.get_cmd(["-DAtype", "pf", "-pfTemper", "0.4"])).analysis.pf_temper_neff_frac == 0.4
+
+
+def test_sequential_filters_drop_the_t0_survey():
+    # pyCATHY's sequential loop pairs analysis k with list(dict_obs)[k] and never
+    # analyses at t = 0: keeping the t = 0 survey lags every update by one survey
+    times = [0.0, 3600.0, 7200.0, 10800.0]
+    assert run.sequential_survey_indices([0, 2, 3], times) == [2, 3]
+    assert run.sequential_survey_indices([1, 2], times) == [1, 2]
