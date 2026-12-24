@@ -150,7 +150,7 @@ def run_args(args, r):
             "-damping", str(args.damping), "-parallel", "1", "-seed", str(r["seed"]),
             "-fwdNoiseLevel", str(args.fwdNoiseLevel), "-dataErrPct", str(args.dataErrPct),
             "-pfLiuWest", str(args.pfLiuWest), "-pfTemper", str(args.pfTemper), "-locC", str(args.locC),
-            "-noStateUpdate", str(args.noStateUpdate), "-locType", args.locType, "-dtmin", str(args.dtmin), "-capHead", str(args.capHead), "-esmdaIter", str(args.esmdaIter)]
+            "-noStateUpdate", str(args.noStateUpdate), "-locType", args.locType, "-dtmin", str(args.dtmin), "-capHead", str(args.capHead), "-esmdaIter", str(args.esmdaIter), "-obsAlign", "1"]
 
 
 def project_id(args, r, log_file=LOG):
@@ -162,7 +162,7 @@ def project_id(args, r, log_file=LOG):
                 DAtype=args.DAtype, dataErr=args.dataErr, damping=args.damping, parallel=1, seed=r["seed"],
                 fwdNoiseLevel=args.fwdNoiseLevel, dataErrPct=args.dataErrPct, pfLiuWest=args.pfLiuWest,
                 pfTemper=args.pfTemper, locC=args.locC, noStateUpdate=args.noStateUpdate,
-                locType=args.locType, dtmin=args.dtmin, capHead=args.capHead, esmdaIter=args.esmdaIter)
+                locType=args.locType, dtmin=args.dtmin, capHead=args.capHead, esmdaIter=args.esmdaIter, obsAlign=1)
     # lines written before these options existed (and before the ERT survey index fix of
     # Dec 2026) have no value: they never match
     # lines written before -fwdNoiseLevel existed ran with pyCATHY's default 5 %
@@ -173,6 +173,8 @@ def project_id(args, r, log_file=LOG):
     log["dtmin"] = log.get("dtmin", pd.Series(np.nan, index=log.index)).fillna(1e2)
     log["capHead"] = log.get("capHead", pd.Series(np.nan, index=log.index)).fillna(1e9)
     log["esmdaIter"] = log.get("esmdaIter", pd.Series(np.nan, index=log.index)).fillna(4)
+    # lines before -obsAlign (be34525): sequential filters lagged one survey -> never reused
+    log["obsAlign"] = log.get("obsAlign", pd.Series(np.nan, index=log.index)).fillna(0)
     sel = log
     for k, v in want.items():
         if k not in log.columns:
