@@ -1,8 +1,12 @@
-"""Figures of the paper, from the files written by the run scripts.
+"""Figures of the paper, from the files written by the other scripts.
 
+    python make_figures.py depth                what the active root depth is (figure 1)
     python make_figures.py twin                 water content, uptake, ECa, inverted EC (figures 2 and 3)
-    python make_figures.py sensitivity          precision against days since rain
-    python make_figures.py da <run> [<run> ...] root depth and z90 through time, for each run
+    python make_figures.py sensitivity          depth precision against days since rain (figure 4)
+    python make_figures.py da <run> [<run>]     estimated depths of the runs, one row per run (figure 5)
+    python make_figures.py states <run>         maps and time series of a filter run (figures 6 to 9)
+
+<run> is a folder of DATA/da. Every line, colour and symbol is named in the legend of its own figure.
 """
 import argparse
 import json
@@ -15,6 +19,8 @@ import matplotlib.tri as mtri
 import numpy as np
 import pandas as pd
 from matplotlib.colors import LinearSegmentedColormap
+from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
 
 import active_depth
 import config as cfg
@@ -23,9 +29,13 @@ import line_model
 INK, MUTED, TRUE = '#222222', '#666666', '#d9480f'
 WATER = LinearSegmentedColormap.from_list('water', ['#eef4fb', '#a9c9ec', '#5a95d6', '#2a62a8', '#0f2f5c'])
 UPTAKE = LinearSegmentedColormap.from_list('uptake', ['#ffffff', '#bfe3cd', '#62b58a', '#1f7f55', '#0a4029'])
+DIFFERENCE = LinearSegmentedColormap.from_list('difference', ['#8a3b12', '#e0a37e', '#f2f2f0', '#7fb0e3', '#1c4f91'])
+SPREAD = LinearSegmentedColormap.from_list('spread', ['#ffffff', '#c9bfe6', '#8672c4', '#3f2a86'])
+BLUE = '#2a78d6'
 DEPTHS = LinearSegmentedColormap.from_list('depths', ['#9ec5f4', '#2a78d6', '#0c2f5e'])
-plt.rcParams.update({'font.size': 9, 'axes.spines.top': False, 'axes.spines.right': False, 'text.color': INK,
-                     'axes.labelcolor': '#444444', 'xtick.color': '#555555', 'ytick.color': '#555555'})
+plt.rcParams.update({'font.size': 13, 'axes.spines.top': False, 'axes.spines.right': False, 'text.color': INK,
+                     'axes.labelcolor': '#444444', 'xtick.color': '#555555', 'ytick.color': '#555555',
+                     'legend.frameon': False, 'axes.titlesize': 13})
 MAX_DEPTH = 1.4
 
 
@@ -37,19 +47,27 @@ def save(fig, name):
     print(path)
 
 
-def draw_plants(ax, zroot=cfg.ZROOT_TRUE):
+def top_legend(fig, handles, ncol=2):
+    """Legend above the panels."""
+    fig.legend(handles=handles, loc='outside upper left', ncol=ncol, handlelength=2.2, columnspacing=1.6)
+
+
+TRUE_BOX = Line2D([], [], color=TRUE, lw=1.8, label='true root zone: plant width and ZROOT')
+
+
+def draw_plants(ax, zroot=cfg.ZROOT_TRUE, color=TRUE, ls='-'):
     for x, z in zip(cfg.PLANT_X, zroot):
         a, b = x - cfg.PLANT_WIDTH / 2, x + cfg.PLANT_WIDTH / 2
-        ax.plot([a, a, b, b], [0, z, z, 0], color=TRUE, lw=1.3, solid_capstyle='butt')
+        ax.plot([a, a, b, b], [0, z, z, 0], color=color, ls=ls, lw=1.8, solid_capstyle='butt')
 
 
-def section_axes(ax, last, first, ylabel='depth (m)'):
+def section_axes(ax, last, first, ylabel='depth (m)', xlabel='distance along the line (m)'):
     ax.set_xlim(0, (cfg.N_ELEC - 1) * cfg.ELEC_SPACING)
     ax.set_ylim(MAX_DEPTH, 0)
     if first:
         ax.set_ylabel(ylabel)
     if last:
-        ax.set_xlabel('distance along the line (m)')
+        ax.set_xlabel(xlabel)
 
 
 def uptake_section(grid, truth, day, forcing='weekly', step_h=3, zroot=cfg.ZROOT_TRUE):
@@ -72,79 +90,110 @@ def uptake_section(grid, truth, day, forcing='weekly', step_h=3, zroot=cfg.ZROOT
     return q, z90
 
 
+def day_title(d):
+    rain = 7 * ((d - 1) // 7)
+    n = d - rain
+    return f'Day {d}: {n} day{"s" if n > 1 else ""} after rain {2 if rain else 1}'
+
+
+def depth_figure():
+    fig, ax = plt.subplots(figsize=(8, 5.6), layout='constrained')
+    r = np.linspace(0, 1, 2001)
+    c = np.cumsum(active_depth.root_weight(r, 1.0))
+    c /= c[-1]
+    zs = np.sort(cfg.ZROOT_TRUE)
+    for k, z in reversed(list(enumerate(zs))):
+        color, z90 = DEPTHS(k / (len(zs) - 1)), active_depth.active_depth_unstressed(z)
+        ax.plot(100 * c, r * z, color=color, lw=2.4, label=f'ZROOT {z:.2f} m, z90 {z90:.2f} m')
+        ax.plot(90, z90, 'o', color=color, ms=9, mec='w', mew=1.5, zorder=5)
+    ax.axvline(90, color=MUTED, ls=':', lw=1.4, zorder=0)
+    handles, _ = ax.get_legend_handles_labels()
+    handles += [Line2D([], [], marker='o', ls='', color=MUTED, ms=9, label='active root depth z90'),
+                Line2D([], [], color=MUTED, ls=':', label='90 % of the uptake')]
+    ax.legend(handles=handles, loc='lower left')
+    ax.set(xlim=(0, 101), ylim=(0.95, 0), xlabel='share of the uptake above this depth (%)', ylabel='depth (m)')
+    save(fig, 'fig1_active_depth.png')
+
+
 def twin_figures(days=(1, 3, 6, 13)):
     import run_truth
     from line_ert import add_noise, invert
 
     truth, grid, line, times, rhoa = run_truth.twin('weekly', 14, 3, 24)
     row = {d: np.flatnonzero(truth['times'] == d * 86400)[0] for d in days}
-    title = {d: f'day {d}' + (f', {d - 7} days after the second rain' if d > 7 else ' after the first rain') for d in days}
 
-    fig, axes = plt.subplots(len(days), 2, figsize=(9.6, 7.6), sharex=True, sharey=True, layout='constrained')
+    fig, axes = plt.subplots(len(days), 2, figsize=(11, 11), sharex=True, sharey=True, layout='constrained')
     parts = {d: uptake_section(grid, truth, d) for d in days}
     top = max(np.percentile(q[q > 0], 98) for q, _ in parts.values())
     for k, d in enumerate(days):
         left, right = axes[k]
         water = left.pcolormesh(grid.x, grid.depth, cfg.POROSITY * grid.section(truth['sw'][row[d]]), cmap=WATER,
                                 vmin=0.08, vmax=0.32, shading='nearest')
-        left.set_title(title[d], loc='left', fontsize=9)
+        left.set_title(day_title(d), loc='left')
         q, z90 = parts[d]
         roots = right.pcolormesh(grid.x, grid.depth, q, cmap=UPTAKE, vmin=0, vmax=top, shading='nearest')
         for x, z in zip(cfg.PLANT_X, z90):
-            right.plot([x - cfg.PLANT_WIDTH / 2, x + cfg.PLANT_WIDTH / 2], [z, z], color=INK, lw=2)
+            right.plot([x - cfg.PLANT_WIDTH / 2, x + cfg.PLANT_WIDTH / 2], [z, z], color=INK, lw=3)
         for ax in (left, right):
             draw_plants(ax)
             section_axes(ax, k == len(days) - 1, ax is left)
-    bar = dict(location='bottom', shrink=0.8, aspect=35)
+    bar = dict(location='bottom', shrink=0.9, aspect=30)
     fig.colorbar(water, ax=axes[:, 0], label='water content (m³/m³)', extend='both', **bar)
-    fig.colorbar(roots, ax=axes[:, 1], label=f'root uptake, demand {cfg.ET_PLANT:.0f} mm/day '
-                                             '(% of volume per day)', extend='max', **bar)
+    fig.colorbar(roots, ax=axes[:, 1], label='root uptake (% of soil volume per day)', extend='max', **bar)
+    top_legend(fig, [TRUE_BOX, Line2D([], [], color=INK, lw=3, label='active root depth z90: 90 % of the uptake is above')],
+               ncol=1)
     save(fig, 'fig2_twin_pycathy.png')
 
-    fig, axes = plt.subplots(len(days), 3, figsize=(12, 7.8), sharex=True, layout='constrained')
+    fig, axes = plt.subplots(len(days), 3, figsize=(14, 11), sharex=True, layout='constrained')
     scale = dict(cmap=WATER, vmin=3, vmax=24)
     s = line.scheme
     a, b, m, n = [np.array(s[c], int) * cfg.ELEC_SPACING for c in 'abmn']
     pseudo = np.abs((a + b) / 2 - (m + n) / 2) / 2
+    electrodes = np.arange(cfg.N_ELEC) * cfg.ELEC_SPACING
     for k, d in enumerate(days):
         noisy = add_noise(rhoa[list(times).index(d * 86400)], 0, d * 86400)
         inv = invert(line.data(noisy))
-        dots = axes[k, 0].scatter((a + b + m + n) / 4, pseudo, c=1000 / noisy, s=20, marker='s', lw=0, **scale)
+        dots = axes[k, 0].scatter((a + b + m + n) / 4, pseudo, c=1000 / noisy, s=30, marker='s', lw=0, **scale)
+        axes[k, 0].plot(electrodes, 0 * electrodes + 0.03, 'v', color=INK, ms=4)
         axes[k, 0].set_facecolor('#f3f3f1')
         axes[k, 1].tripcolor(mtri.Triangulation(*inv['nodes'].T, inv['tri']), inv['ec'], **scale)
         true_ec = 1000 / cfg.ARCHIE['rFluid_Archie'][0] * (cfg.POROSITY * grid.section(truth['sw'][row[d]])) ** 2
         axes[k, 2].pcolormesh(grid.x, grid.depth, true_ec, shading='nearest', **scale)
-        axes[k, 0].set_title(title[d], loc='left', fontsize=9)
+        axes[k, 0].set_title(day_title(d), loc='left')
         for j, ax in enumerate(axes[k]):
-            section_axes(ax, k == len(days) - 1, True, 'pseudo-depth (m)' if j == 0 else 'depth (m)')
+            section_axes(ax, k == len(days) - 1, j < 2, 'pseudo-depth (m)' if j == 0 else 'depth (m)')
             if j:
                 draw_plants(ax)
-    for ax, t in zip(axes[0], ('ECa from the simulated survey', 'EC inverted with pyGIMLi', 'True EC (pyCATHY + Archie)')):
-        ax.annotate(t, (0.5, 1.22), xycoords='axes fraction', ha='center', weight='bold')
-    fig.colorbar(dots, ax=axes, location='bottom', label='electrical conductivity (mS/m)', shrink=0.5, aspect=45,
+    for ax, t in zip(axes[0], ('ECa, simulated survey', 'EC inverted (pyGIMLi)', 'True EC (pyCATHY + Archie)')):
+        ax.annotate(t, (0.5, 1.2), xycoords='axes fraction', ha='center', weight='bold')
+    fig.colorbar(dots, ax=axes, location='bottom', label='electrical conductivity (mS/m)', shrink=0.6, aspect=45,
                  extend='both')
+    top_legend(fig, [TRUE_BOX, Line2D([], [], marker='v', ls='', color=INK, ms=6, label='electrode'),
+                     Line2D([], [], marker='s', ls='', color='#5a95d6', ms=7,
+                            label='one measurement, at its pseudo-depth')], ncol=3)
     save(fig, 'fig3_twin_ert.png')
 
 
 def sensitivity_figure(forcing='single'):
     t = pd.read_csv(os.path.join(cfg.DATA, f'sensitivity_{forcing}.csv'))
-    fig, ax = plt.subplots(figsize=(6.6, 4.2), layout='constrained')
+    fig, ax = plt.subplots(figsize=(8, 5.6), layout='constrained')
     zs = np.sort(t.zroot.unique())
     for k, z in reversed(list(enumerate(zs))):            # legend in the order of the curves
         g = t[t.zroot == z]
-        ax.plot(g.day, 100 * g.sd_m, 'o-', color=DEPTHS(k / (len(zs) - 1)), lw=2, ms=6, mec='w',
-                label=f'{z:.2f} m')
-    ax.axhline(100 * cfg.TOLERANCE, color=TRUE, lw=1.3)
+        ax.plot(g.day, 100 * g.sd_m, 'o-', color=DEPTHS(k / (len(zs) - 1)), lw=2.4, ms=8, mec='w',
+                label=f'plant with true ZROOT {z:.2f} m')
+    ax.axhline(100 * cfg.TOLERANCE, color=TRUE, lw=1.8, label='success criterion, 5 cm')
     ax.set_yscale('log')
     ax.set_yticks([1, 3, 10, 30], ['1', '3', '10', '30'])
     ax.minorticks_off()
-    ax.annotate('success criterion, 5 cm', (t.day.max(), 100 * cfg.TOLERANCE), xytext=(0, 5), ha='right',
-                textcoords='offset points', color=INK)
     ax.set_xlabel('days since the rain')
-    ax.set_ylabel('best possible precision of ZROOT (cm)')
+    ax.set_ylabel('best precision of ZROOT\nfrom one survey (± cm)')
     ax.set_ylim(0.4, 45)
-    ax.legend(title='true ZROOT', frameon=False, loc='upper right')
+    ax.legend(loc='upper right')
     save(fig, f'fig4_detectability_{forcing}.png')
+
+
+METHOD = {'enkf': 'EnKF', 'esmda': 'ES-MDA', 'pf': 'Particle filter', 'open': 'No assimilation'}
 
 
 def da_figure(names):
@@ -154,35 +203,139 @@ def da_figure(names):
         d = os.path.join(cfg.DATA, 'da', n)
         with open(os.path.join(d, 'run.json')) as f:
             runs.append((json.load(f), pd.read_csv(os.path.join(d, 'params.csv'))))
-    fig, axes = plt.subplots(len(runs), cfg.N_PLANTS, figsize=(11, 2.5 * len(runs) + 0.4), sharey=True, squeeze=False,
+    fig, axes = plt.subplots(len(runs), cfg.N_PLANTS, figsize=(13, 3.6 * len(runs) + 1.1), sharey=True, squeeze=False,
                              layout='constrained')
     for r, (info, t) in enumerate(runs):
         g = t.groupby('update')
         lo, hi, mean = g.quantile(0.05), g.quantile(0.95), g.mean()
         for i in range(cfg.N_PLANTS):
             ax, p, z = axes[r, i], f'ZROOT{i + 1}', cfg.ZROOT_TRUE[i]
-            ax.axhspan(z - cfg.TOLERANCE, z + cfg.TOLERANCE, color=TRUE, alpha=0.15, lw=0)
-            ax.axhline(z, color=TRUE, lw=1.3)
-            ax.fill_between(mean.index, lo[p], hi[p], color='#2a78d6', alpha=0.25, lw=0)
-            ax.plot(mean.index, mean[p], 'o-', color='#2a78d6', lw=2, ms=4)
-            ax.set_ylim(1.5, 0)
+            ax.axhspan(z - cfg.TOLERANCE, z + cfg.TOLERANCE, color=TRUE, alpha=0.18, lw=0)
+            ax.axhline(z, color=TRUE, lw=1.8)
+            ax.fill_between(mean.index, lo[p], hi[p], color=BLUE, alpha=0.25, lw=0)
+            ax.plot(mean.index, mean[p], 'o-', color=BLUE, lw=2.2, ms=5)
+            ax.set_ylim(1.2, 0)
+            ax.set_xticks(range(info['iter'] + 1) if info['method'] == 'esmda' else range(0, info['days'] + 1, 7))
             if r == 0:
-                ax.set_title(f'plant {i + 1}, true {z:.2f} m', fontsize=9)
-            ax.set_xlabel('ES-MDA iteration' if info['method'] == 'esmda' else 'day')
-        label = {'enkf': 'EnKF', 'esmda': 'ES-MDA', 'pf': 'Particle filter', 'open': 'No assimilation'}[info['method']]
+                ax.set_title(f'plant {i + 1}\ntrue {z:.2f} m')
+            ax.set_xlabel('iteration (0 = prior)' if info['method'] == 'esmda' else 'day (0 = prior)')
         loc = '' if info['loc'] == 'none' else f", {info['loc']}"
-        axes[r, 0].set_ylabel(f'{label}{loc}\nZROOT (m)')
-    save(fig, 'fig6_da_zroot.png')
+        axes[r, 0].set_ylabel(f"{METHOD[info['method']]}{loc}\nrooting depth ZROOT (m)")
+    top_legend(fig, [Line2D([], [], color=BLUE, marker='o', lw=2.2, ms=5, label='ensemble mean, after each update'),
+                     Patch(color=BLUE, alpha=0.25, label='5 to 95 % of the members'),
+                     Line2D([], [], color=TRUE, lw=1.8, label='true ZROOT'),
+                     Patch(color=TRUE, alpha=0.18, label='success: within 5 cm of the truth')])
+    save(fig, 'fig5_da_zroot.png')
+
+
+def maps_figure(run, get, days, cmap, label, name, limits, step, spread, survey):
+    """Sections for some days (rows): truth, ensemble mean, their difference and the spread of the members.
+
+    The estimated root zone is the mean ZROOT after the survey of day d + survey (-1: the one in use during day d).
+    """
+    method = METHOD[run.info['method']]
+    fig, axes = plt.subplots(len(days), 4, figsize=(13.5, 11), sharex=True, sharey=True, layout='constrained')
+    for k, d in enumerate(days):
+        true, members = get(d)
+        mean = members.mean(0)
+        main = axes[k, 0].pcolormesh(run.grid.x, run.grid.depth, true, cmap=cmap, vmin=limits[0], vmax=limits[1],
+                                     shading='nearest')
+        axes[k, 1].pcolormesh(run.grid.x, run.grid.depth, mean, cmap=cmap, vmin=limits[0], vmax=limits[1],
+                              shading='nearest')
+        diff = axes[k, 2].pcolormesh(run.grid.x, run.grid.depth, mean - true, cmap=DIFFERENCE, vmin=-step, vmax=step,
+                                     shading='nearest')
+        sd = axes[k, 3].pcolormesh(run.grid.x, run.grid.depth, members.std(0, ddof=1), cmap=SPREAD, vmin=0,
+                                   vmax=spread, shading='nearest')
+        axes[k, 0].set_title(day_title(d), loc='left')
+        for j, ax in enumerate(axes[k]):
+            draw_plants(ax)
+            if j:
+                draw_plants(ax, run.zroot(d + survey).mean(0), INK, (0, (3, 2)))
+            section_axes(ax, k == len(days) - 1, j == 0, xlabel='distance (m)')
+    for ax, t in zip(axes[0], ('Truth', f'{method} mean', f'{method} minus truth', 'Spread of the members')):
+        ax.annotate(t, (0.5, 1.2), xycoords='axes fraction', ha='center', weight='bold')
+    bar = dict(location='bottom', aspect=30)
+    fig.colorbar(main, ax=axes[:, :2], label=label, extend='max' if limits[0] == 0 else 'both', shrink=0.7, **bar)
+    b = fig.colorbar(diff, ax=axes[:, 2], label='difference, same unit', extend='both', shrink=0.8, **bar)
+    b.set_ticks([-step, 0, step], labels=[f'−{step:g}', '0', f'+{step:g}'])
+    b = fig.colorbar(sd, ax=axes[:, 3], label='standard deviation, same unit', extend='max', shrink=0.8, **bar)
+    b.set_ticks([0, spread / 2, spread], labels=['0', f'{spread / 2:g}', f'{spread:g}'])
+    top_legend(fig, [TRUE_BOX, Line2D([], [], color=INK, ls=(0, (3, 2)), lw=1.8,
+                                      label=f'{method} root zone: mean ZROOT ' +
+                                      ('used that day' if survey else 'after the survey of that day'))], ncol=2)
+    save(fig, name)
+
+
+def series_figure(run, value, ylabel, name, points, depths, axis=None):
+    """Truth and ensemble through time at a few depths, one panel per place along the line."""
+    method, colors = METHOD[run.info['method']], ('#2a78d6', '#eb6834', '#1baf7a')
+    fig, axes = plt.subplots(len(points) // 2, 2, figsize=(12, 3.5 * len(points) // 2 + 1.6), sharex=True, sharey=True,
+                             layout='constrained')
+    for ax, (x, title) in zip(axes.flat, points):
+        for day in np.unique(run.times[run.rain > 0] // 86400):
+            ax.axvspan(day, day + cfg.RAIN_HOURS / 24, color='#9aa5b1', alpha=0.45, lw=0)
+        for z, color in zip(depths, colors):
+            t, t_true, true, members = run.series(x, z)
+            v = value(members)
+            ax.fill_between(t, np.quantile(v, 0.05, 1), np.quantile(v, 0.95, 1), color=color, alpha=0.25, lw=0)
+            ax.plot(t, v.mean(1), color=color, lw=2)
+            ax.plot(t_true, value(true), color=INK, lw=1.3, ls=(0, (3, 2)))
+        surveys = run.params['update'].unique()[1:]
+        ax.plot(surveys, 0 * surveys + 0.03, '^', color=MUTED, ms=5, transform=ax.get_xaxis_transform(), clip_on=False)
+        ax.set_title(title, loc='left')
+        ax.set_xlim(0, run.info['days'])
+        ax.set_xticks(range(0, run.info['days'] + 1, 2))
+        if axis:
+            axis(ax)
+    for ax in axes[:, 0]:
+        ax.set_ylabel(ylabel)
+    for ax in axes[-1]:
+        ax.set_xlabel('day')
+    top_legend(fig, [Line2D([], [], color=c, lw=2, label=f'{method} mean at {z:.2f} m depth') for z, c in zip(depths, colors)] +
+               [Patch(color=colors[0], alpha=0.25, label='5 to 95 % of the members, in the same colour'),
+                Line2D([], [], color=INK, lw=1.3, ls=(0, (3, 2)), label='truth'),
+                Patch(color='#9aa5b1', alpha=0.45, label='rain, 20 mm in 6 h'),
+                Line2D([], [], color=MUTED, marker='^', ls='', ms=6, label='ERT survey and update')], ncol=2)
+    save(fig, name)
+
+
+def states_figures(name, days=(1, 3, 6, 13), depths=(0.10, 0.30, 0.60)):
+    from da_states import FilterRun, saturation
+
+    run = FilterRun(name)
+    tag = run.info['method']
+    maps_figure(run, lambda d: [cfg.POROSITY * saturation(p) for p in (run.true(run.step(d)), run.members(run.step(d)))],
+                days, WATER, 'water content (m³/m³)', f'fig6_{tag}_water_content.png', (0.08, 0.32), 0.006, 0.010, 0)
+    maps_figure(run, run.uptake, days, UPTAKE, 'root uptake during the day (% of soil volume)', f'fig7_{tag}_uptake.png',
+                (0, 5), 1.0, 1.0, -1)
+
+    points = [(x, f'Plant {i + 1}, true ZROOT {z:.2f} m') for i, (x, z) in enumerate(zip(cfg.PLANT_X, cfg.ZROOT_TRUE))]
+    points.append((0.6, 'Bare soil, x = 0.6 m'))
+
+    def log_suction(ax):
+        ax.set_yscale('log')
+        ax.set_ylim(15, 0.12)
+        ax.set_yticks([0.2, 0.5, 1, 2, 5, 10], ['−0.2', '−0.5', '−1', '−2', '−5', '−10'])
+        ax.minorticks_off()
+
+    series_figure(run, saturation, 'saturation (-)', f'fig8_{tag}_saturation.png', points, depths)
+    series_figure(run, lambda p: -np.minimum(p, -1e-3), 'pressure head (m)', f'fig9_{tag}_pressure_head.png', points,
+                  depths, log_suction)
 
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('what', choices=['twin', 'sensitivity', 'da'])
+    p.add_argument('what', choices=['depth', 'twin', 'sensitivity', 'da', 'states'])
     p.add_argument('runs', nargs='*')
     a = p.parse_args()
-    if a.what == 'twin':
+    if a.what == 'depth':
+        depth_figure()
+    elif a.what == 'twin':
         twin_figures()
     elif a.what == 'sensitivity':
         sensitivity_figure()
-    else:
+    elif a.what == 'da':
         da_figure(a.runs)
+    else:
+        for run_name in a.runs:
+            states_figures(run_name)
