@@ -8,7 +8,7 @@ Writes DATA/score_stage<n>.csv, one row per run and plant:
   recovered      error within config.TOLERANCE
   covered        the truth lies in the 5 to 95 % range of the members
   first_update   first update (day or iteration) from which the error stays within the tolerance
-and prints the mean of each method over the seeds.
+and prints the mean over the seeds of every combination of options.
 """
 import argparse
 import json
@@ -20,6 +20,8 @@ import pandas as pd
 import config as cfg
 import run_benchmark
 
+OPTIONS = ['method', 'loc', 'forcing', 'soil', 'freqH', 'noise', 'err', 'persist', 'badelec', 'nens', 'inflate', 'twin']
+DEFAULTS = {'inflate': 1.0, 'twin': 'easy'}                 # options that the first runs did not have
 PLANTS = [f'ZROOT{i + 1}' for i in range(cfg.N_PLANTS)]
 
 
@@ -44,6 +46,14 @@ def score_run(table, truth):
     return pd.DataFrame(rows)
 
 
+def summary(t):
+    """Mean over seeds and plants for every combination of the options that vary in the stage."""
+    vary = [k for k in OPTIONS if k == 'method' or t[k].nunique() > 1]
+    return t.groupby(vary).agg(runs=('seed', 'nunique'), error_cm=('error', lambda e: 100 * e.mean()),
+                               sd_cm=('sd', lambda e: 100 * e.mean()), recovered=('recovered', 'mean'),
+                               covered=('covered', 'mean'), minutes=('minutes', 'mean')).round(2)
+
+
 def score_stage(stage):
     out = []
     for case in run_benchmark.STAGES[stage]():
@@ -53,9 +63,8 @@ def score_stage(stage):
         with open(os.path.join(folder, 'run.json')) as f:
             info = json.load(f)
         s = score_run(pd.read_csv(os.path.join(folder, 'params.csv')), info['truth'])
-        for k in ('method', 'loc', 'forcing', 'soil', 'freqH', 'noise', 'err', 'persist', 'badelec', 'seed', 'minutes',
-                  'members_left'):
-            s[k] = info[k]
+        for k in OPTIONS + ['seed', 'minutes', 'members_left']:
+            s[k] = info.get(k, DEFAULTS.get(k))
         out.append(s)
     return pd.concat(out, ignore_index=True) if out else pd.DataFrame()
 
@@ -68,6 +77,4 @@ if __name__ == '__main__':
     if t.empty:
         raise SystemExit('no finished run')
     t.to_csv(os.path.join(cfg.DATA, f'score_stage{a.stage}.csv'), index=False, float_format='%.4f')
-    g = t.groupby(['method', 'loc'])
-    print(g.agg(runs=('seed', 'nunique'), error_cm=('error', lambda e: 100 * e.mean()), recovered=('recovered', 'mean'),
-                covered=('covered', 'mean'), minutes=('minutes', 'mean')).round(2).to_string())
+    print(summary(t).to_string())

@@ -255,6 +255,10 @@ def test_score_of_a_run():
     assert s.first_update[0] == 1 and np.isnan(s.first_update[1]) and s.first_update[2] == 0
     assert s.error[1] == pytest.approx(0.10)
 
+    runs = [s.assign(seed=k, minutes=1.0, **dict(dict.fromkeys(score.OPTIONS, 0), method='enkf', nens=n))
+            for n in (32, 128) for k in (1, 2)]
+    assert score.summary(pd.concat(runs)).runs.to_dict() == {('enkf', 32): 2, ('enkf', 128): 2}
+
 
 def test_uneven_initial_head_of_the_harder_twin():
     import run_truth
