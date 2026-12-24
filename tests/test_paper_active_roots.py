@@ -179,6 +179,22 @@ def test_localised_esmda_update():
     assert np.array_equal(out[1], p[1])                   # no data: unchanged
 
 
+def test_esmda_with_a_correlation_threshold():
+    """Same update as pyCATHY when every correlation is kept, and no divergence with many data and few members."""
+    from pyCATHY.DA.esmda import esmda_update
+
+    rng = np.random.default_rng(0)
+    h = rng.standard_normal((400, 5)) + 2                 # every datum sees every parameter: spurious cut-offs
+    p = 0.2 * rng.standard_normal((5, 32)) + 0.2
+    data, cov = np.zeros(400), np.full(400, 0.1 ** 2)
+    plain = esmda_update(p, h @ p, data, cov, 4.0, rng=np.random.default_rng(1))
+    assert np.allclose(localisation.thresholded_update(p, h @ p, data, cov, 4.0, 1e-9, np.random.default_rng(1)), plain)
+    update = localisation.localised_update(esmda_update, c=3.0)
+    for _ in range(4):
+        p = update(p, h @ p, data, cov, 4.0, rng=rng)
+    assert np.abs(p).max() < 0.2
+
+
 def test_linear_sd():
     from run_sensitivity import linear_sd
 
