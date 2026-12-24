@@ -17,7 +17,7 @@ import run_truth
 
 
 def saturation(psi):
-    """Water saturation of the loam from the pressure head (m), van Genuchten as in CATHY."""
+    """Water saturation of the soil in use from the pressure head (m), van Genuchten as in CATHY."""
     n, p_sat = cfg.SOIL['VGNCELL'][0], cfg.SOIL['VGPSATCELL'][0]
     residual = cfg.SOIL['VGRMCCELL'][0] / cfg.POROSITY
     suction = np.maximum(-np.asarray(psi, float), 0)
@@ -31,6 +31,7 @@ class FilterRun:
         out = os.path.join(cfg.DATA, 'da', name)
         with open(os.path.join(out, 'run.json')) as f:
             self.info = json.load(f)
+        cfg.use_soil(self.info.get('soil', 'loam'))       # for the truth, the retention curve and the figures
         self.params = pd.read_csv(os.path.join(out, 'params.csv'))
         self.step_h = self.info['stepH']
         self.truth, self.grid = run_truth.load(self.info['forcing'], self.info['days'], self.step_h)

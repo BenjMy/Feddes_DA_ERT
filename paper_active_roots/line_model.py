@@ -104,7 +104,7 @@ def build(simu, forcing='weekly', days=14, step_h=3, zroot=cfg.ZROOT_TRUE):
     simu.update_zone(np.ones((cfg.NY, cfg.NX)))
     simu.update_soil(PMIN=-1e35, SPP_map=cfg.SOIL, FP_map=feddes_table(zroot))
     simu.update_parm(TIMPRTi=times.tolist(), TMAX=float(times[-1]), IPRT1=2, VTKF=2,
-                     DTMIN=cfg.DTMIN, DELTAT=1.0, DTMAX=cfg.DTMAX)
+                     DTMIN=cfg.DTMIN, DELTAT=1.0, DTMAX=cfg.DTMAX, TOLUNS=cfg.TOLUNS)
     return grid
 
 

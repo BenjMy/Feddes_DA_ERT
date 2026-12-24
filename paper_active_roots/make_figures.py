@@ -3,6 +3,7 @@
     python make_figures.py depth                what the active root depth is (figure 1)
     python make_figures.py twin                 water content, uptake, ECa, inverted EC (figures 2 and 3)
     python make_figures.py sensitivity          depth precision against days since rain (figure 4)
+    python make_figures.py soils                days of uptake needed, by soil and ERT noise (figure 10)
     python make_figures.py da <run> [<run>]     estimated depths of the runs, one row per run (figure 5)
     python make_figures.py states <run>         maps and time series of a filter run (figures 6 to 9)
 
@@ -193,6 +194,51 @@ def sensitivity_figure(forcing='single'):
     save(fig, f'fig4_detectability_{forcing}.png')
 
 
+def days_needed(table, noise):
+    """Days of uptake after which one survey gives each ZROOT within the tolerance, for a noise level (%)."""
+    out = {}
+    for z, g in table.groupby('zroot'):
+        sd, day = g.sd_m.values * noise / cfg.NOISE_PCT, g.day.values
+        k = np.flatnonzero(sd <= cfg.TOLERANCE)
+        if not len(k):
+            out[z] = np.nan
+        elif k[0] == 0:
+            out[z] = day[0]
+        else:
+            i = k[0]
+            out[z] = np.interp(np.log(cfg.TOLERANCE), np.log(sd[[i, i - 1]]), day[[i, i - 1]])
+    return pd.Series(out)
+
+
+def soil_noise_figure(forcing='single', noises=(2, 5, 10, 20)):
+    """Days of uptake needed after one rain, by rooting depth, soil (panels) and noise of the survey (curves)."""
+    fig, axes = plt.subplots(2, 2, figsize=(11, 9), sharex=True, sharey=True, layout='constrained')
+    colors = [DEPTHS(k / (len(noises) - 1)) for k in range(len(noises))]
+    for ax, soil in zip(axes.flat, cfg.SOILS):
+        tag = '' if soil == 'loam' else f'_{soil}'
+        t = pd.read_csv(os.path.join(cfg.DATA, f'sensitivity_{forcing}{tag}.csv'))
+        last = t.day.max()
+        for noise, color in zip(noises, colors):
+            d = days_needed(t, noise)
+            ax.plot(d.index, d, 'o-', color=color, lw=2.4, ms=8, mec='w')
+            never = d.index[d.isna()]
+            ax.plot(never, np.full(len(never), last + 1), 'x', color=color, ms=9, mew=2.4)
+        porosity, _, alpha, n, ks = cfg.SOILS[soil]
+        ax.set_title(f"{soil.replace('_', ' ').capitalize()}\nporosity {porosity}, α {alpha} 1/m, n {n}, Ks {24 * ks:.0f} cm/day",
+                     loc='left')
+        ax.axhline(last, color=MUTED, ls=':', lw=1.4)
+        ax.set(xlim=(0.15, 0.95), ylim=(0, last + 2), xticks=np.sort(t.zroot.unique()), yticks=range(0, last + 1, 2))
+    for ax in axes[:, 0]:
+        ax.set_ylabel('days of uptake needed')
+    for ax in axes[1]:
+        ax.set_xlabel('true rooting depth ZROOT (m)')
+    top_legend(fig, [Line2D([], [], color=c, marker='o', mec='w', ms=8, lw=2.4, label=f'ERT noise {n} %')
+                     for n, c in zip(noises, colors)] +
+               [Line2D([], [], color=MUTED, marker='x', ls='', ms=9, mew=2.4, label='not reached in 14 days'),
+                Line2D([], [], color=MUTED, ls=':', label='end of the run')], ncol=3)
+    save(fig, 'fig10_soil_and_noise.png')
+
+
 METHOD = {'enkf': 'EnKF', 'esmda': 'ES-MDA', 'pf': 'Particle filter', 'open': 'No assimilation'}
 
 
@@ -325,7 +371,7 @@ def states_figures(name, days=(1, 3, 6, 13), depths=(0.10, 0.30, 0.60)):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('what', choices=['depth', 'twin', 'sensitivity', 'da', 'states'])
+    p.add_argument('what', choices=['depth', 'twin', 'sensitivity', 'soils', 'da', 'states'])
     p.add_argument('runs', nargs='*')
     a = p.parse_args()
     if a.what == 'depth':
@@ -334,6 +380,8 @@ if __name__ == '__main__':
         twin_figures()
     elif a.what == 'sensitivity':
         sensitivity_figure()
+    elif a.what == 'soils':
+        soil_noise_figure()
     elif a.what == 'da':
         da_figure(a.runs)
     else:

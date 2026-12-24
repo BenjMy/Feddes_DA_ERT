@@ -16,8 +16,12 @@ import line_model
 from line_ert import LineERT
 
 
+def soil_tag():
+    return '' if cfg.SOIL_NAME == 'loam' else f'_{cfg.SOIL_NAME}'
+
+
 def truth_name(forcing, days, step_h):
-    return f'{forcing}_{days}d_step{step_h}h'
+    return f'{forcing}_{days}d_step{step_h}h' + soil_tag()
 
 
 def folder(forcing, days, step_h):
@@ -106,10 +110,12 @@ def twin(forcing='weekly', days=14, step_h=3, freq_h=24):
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('-forcing', default='weekly', choices=list(cfg.FORCINGS))
+    p.add_argument('-soil', default='loam', choices=list(cfg.SOILS))
     p.add_argument('-days', type=int, default=14)
     p.add_argument('-stepH', type=int, default=3)
     p.add_argument('-freqH', type=int, default=24)
     a = p.parse_args()
+    cfg.use_soil(a.soil)
     truth, _, _, times, rhoa = twin(a.forcing, a.days, a.stepH, a.freqH)
     print(f'{len(truth["times"])} states, {len(times)} surveys of {rhoa.shape[1]} data, '
           f'ECa {1000 / rhoa.max():.1f} to {1000 / rhoa.min():.1f} mS/m')

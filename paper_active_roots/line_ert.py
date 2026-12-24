@@ -1,4 +1,5 @@
 """ERT on the line: survey, forward mesh, CATHY to pyGIMLi mapping, apparent and inverted conductivity."""
+import copy
 import os
 
 import numpy as np
@@ -56,6 +57,16 @@ class LineERT:
         y_mid = grid.nodes[:, 1].mean()
         self.nodes_in_cathy = np.c_[p[:, 0] + cfg.OFFSET, np.full(len(p), y_mid), p[:, 1] + grid.top - 1e-7]
 
+    def without(self, electrodes, folder):
+        """(line, kept): the same line without the quadrupoles that use these electrodes, and which were kept."""
+        scheme = self.scheme
+        kept = ~np.any([np.isin(np.array(scheme[c], int), electrodes) for c in 'abmn'], axis=0)
+        line = copy.copy(self)
+        line.sequence = os.path.join(os.path.abspath(folder), 'line_bad_electrodes.shm')
+        scheme.remove(~kept)
+        scheme.save(line.sequence)
+        return line, kept
+
     @property
     def scheme(self):
         return pg.DataContainerERT(self.sequence)         # read back: pyGIMLi objects cannot go to a worker
@@ -81,20 +92,27 @@ class LineERT:
                                                  res0=self.resistivity(saturation), fwdNoiseLevel=0)
         return np.array(data['rhoa'])
 
-    def data(self, rhoa):
+    def data(self, rhoa, percent=cfg.NOISE_PCT):
         """pyGIMLi data container holding apparent resistivities."""
         d = pg.DataContainerERT(self.scheme)
         d['rhoa'] = np.asarray(rhoa, float)
         d['r'] = d['rhoa'] / d['k']
-        d['err'] = np.full(d.size(), cfg.NOISE_PCT / 100)
+        d['err'] = np.full(d.size(), percent / 100)
         d['valid'] = np.ones(d.size())
         return d
 
 
-def add_noise(rhoa, seed, time):
-    """Relative Gaussian noise; the same seed and survey time always give the same noise."""
-    rng = np.random.default_rng([int(seed), int(time)])
-    return np.asarray(rhoa) * (1 + cfg.NOISE_PCT / 100 * rng.standard_normal(len(rhoa)))
+def add_noise(rhoa, seed, time, percent=cfg.NOISE_PCT, persistent=0.0):
+    """Relative Gaussian noise; the same seed and survey time always give the same noise.
+
+    persistent: share of the noise variance that is the same in every survey, quadrupole by quadrupole. It is
+    also the correlation of the errors of two surveys.
+    """
+    noise = np.random.default_rng([int(seed), int(time)]).standard_normal(len(rhoa))
+    if persistent:
+        fixed = np.random.default_rng([int(seed), 0]).standard_normal(len(rhoa))    # there is no survey at t = 0
+        noise = np.sqrt(persistent) * fixed + np.sqrt(1 - persistent) * noise
+    return np.asarray(rhoa) * (1 + percent / 100 * noise)
 
 
 def invert(data, lam=10):

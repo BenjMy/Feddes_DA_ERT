@@ -126,6 +126,36 @@ def test_uptake_formula_gives_the_et_of_cathy(tmp_path, monkeypatch):
         assert et[np.ix_(k, cols)].mean(1) == pytest.approx(ours, rel=0.01)
 
 
+def test_noise_level_and_persistence():
+    from line_ert import add_noise
+
+    noise = np.array([add_noise(np.ones(20000), 1, t, 10.0, 0.7) - 1 for t in (86400, 172800)])
+    assert noise.std(1) == pytest.approx([0.10, 0.10], rel=0.03)
+    assert np.corrcoef(noise)[0, 1] == pytest.approx(0.7, abs=0.02)
+    noise = np.array([add_noise(np.ones(20000), 1, t) - 1 for t in (86400, 172800)])
+    assert abs(np.corrcoef(noise)[0, 1]) < 0.02
+
+
+def test_bad_electrodes_are_removed(tmp_path):
+    from line_ert import LineERT
+
+    line = LineERT(str(tmp_path), fake_grid())
+    short, kept = line.without([3, 20], tmp_path)
+    before, after = line.scheme, short.scheme             # pyGIMLi frees the arrays of a temporary container
+    used = np.array([np.array(after[c], int) for c in 'abmn'])
+    assert not np.isin(used, [3, 20]).any()
+    assert after.size() == kept.sum() < before.size()
+    assert np.allclose(np.array(after['k']), np.array(before['k'])[kept])
+
+
+def test_run_name_lists_the_options_that_are_not_default():
+    import run_da
+
+    assert run_da.run_name(run_da.parse([])) == 'enkf_none_weekly_14d_step3h_every24h_N32_s1'
+    name = run_da.run_name(run_da.parse(['-soil', 'clay_loam', '-noise', '10', '-err', '5', '-badelec', '4']))
+    assert name == 'enkf_none_weekly_14d_step3h_every24h_N32_clay_loam_noise10_err5_bad4_s1'
+
+
 def test_exclusion_mask():
     centres = np.array([1.7, 3.0, 4.0, 6.2])              # over plant 1, plant 2, bare soil, plant 4
     m = localisation.plant_data_mask(centres, ['ZROOT1', 'ZROOT2', 'ZROOT4', 'ic'])
@@ -167,7 +197,7 @@ def test_members_with_the_true_parameters_reproduce_the_truth(method, tmp_path, 
     from pyCATHY.DA import cathy_DA, esmda
 
     monkeypatch.setattr(cfg, 'DATA', str(tmp_path))
-    monkeypatch.setattr(run_da, 'add_noise', lambda r, seed, t: r)
+    monkeypatch.setattr(run_da, 'add_noise', lambda r, *options: r)
     prior = run_da.scenario()
     i = prior['per_name'].index('ZROOT')
     prior['per_nom'][i] = prior['per_mean'][i] = line_model.zroot_per_class(cfg.ZROOT_TRUE)

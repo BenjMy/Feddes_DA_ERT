@@ -33,12 +33,32 @@ ELEC_SPACING = 0.20
 K_MAX = 400.0                                            # quadrupoles with a larger |k| (m) are not measured
 FWD_CELL = 0.006                                         # largest triangle area (m2): median side about 0.06 m
 INV_CELL = 0.02
-NOISE_PCT = 5.0                                          # noise of the data and error given to the DA
+NOISE_PCT = 5.0                                          # default noise of the data and error given to the DA
 
-# --- soil: loam, Carsel and Parrish (1988) ----------------------------------------------------------------
-SOIL = {'PERMX': [2.9e-6], 'PERMY': [2.9e-6], 'PERMZ': [2.9e-6], 'ELSTOR': [1e-5], 'POROS': [0.43],
-        'VGNCELL': [1.56], 'VGRMCCELL': [0.078], 'VGPSATCELL': [1 / 3.6]}
-POROSITY = SOIL['POROS'][0]
+# --- soil -------------------------------------------------------------------------------------------------
+# class means of Carsel and Parrish (1988), doi 10.1029/WR024i005p00755: porosity, residual water content,
+# van Genuchten alpha (1/m) and n, saturated conductivity Ks (cm/h)
+SOILS = {
+    'sandy_loam': (0.41, 0.065, 7.5, 1.89, 4.42),
+    'loam': (0.43, 0.078, 3.6, 1.56, 1.04),
+    'silt_loam': (0.45, 0.067, 2.0, 1.41, 0.45),
+    'clay_loam': (0.41, 0.095, 1.9, 1.31, 0.26),
+}
+
+
+def use_soil(name):
+    """Make `name` the soil of every CATHY run and Archie conversion of this process (default: loam)."""
+    global SOIL_NAME, SOIL, POROSITY, TOLUNS
+    POROSITY, residual, alpha, n, ks = SOILS[name]
+    ks = float(f'{ks * 1e-2 / 3600:.2g}')                 # m/s, two digits as in the source
+    SOIL_NAME = name
+    SOIL = {'PERMX': [ks], 'PERMY': [ks], 'PERMZ': [ks], 'ELSTOR': [1e-5], 'POROS': [POROSITY],
+            'VGNCELL': [n], 'VGRMCCELL': [residual], 'VGPSATCELL': [1 / alpha]}
+    # convergence tolerance of CATHY (m): with 1e-4 (its default) the rain on the clay loam does not converge
+    TOLUNS = 1e-3 if name == 'clay_loam' else 1e-4
+
+
+use_soil('loam')
 PSI_INI = -1.0                                           # uniform initial pressure head
 
 # --- water uptake (Feddes) --------------------------------------------------------------------------------

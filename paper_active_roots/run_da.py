@@ -33,14 +33,20 @@ def parse(argv=None):
     p.add_argument('-method', default='enkf', choices=METHODS)
     p.add_argument('-loc', default='none', choices=localisation.KINDS)
     p.add_argument('-forcing', default='weekly', choices=list(cfg.FORCINGS))
+    p.add_argument('-soil', default='loam', choices=list(cfg.SOILS), help='of the truth and of the members')
     p.add_argument('-days', type=int, default=14)
     p.add_argument('-stepH', type=int, default=3, help='forcing step (h); must divide the survey interval')
     p.add_argument('-freqH', type=int, default=24, help='hours between two surveys')
+    p.add_argument('-noise', type=float, default=cfg.NOISE_PCT, help='noise of the ERT data (%%)')
+    p.add_argument('-err', type=float, default=None, help='data error given to the DA (%%); default: the noise')
+    p.add_argument('-persist', type=float, default=0.0, help='correlation of the noise between surveys (0 to 1)')
+    p.add_argument('-badelec', type=int, default=0, help='number of electrodes out of order, drawn with the seed')
     p.add_argument('-nens', type=int, default=32)
     p.add_argument('-iter', type=int, default=4, help='ES-MDA iterations')
     p.add_argument('-seed', type=int, default=1, help='prior, filter and data noise')
     p.add_argument('-keep', action='store_true', help='keep the CATHY folders of the members')
     a = p.parse_args(argv)
+    a.err = a.noise if a.err is None else a.err
     if a.freqH % a.stepH:
         p.error('-freqH must be a multiple of -stepH')
     if a.loc != 'none' and a.method not in ('enkf', 'esmda'):
@@ -50,7 +56,11 @@ def parse(argv=None):
 
 def run_name(a):
     it = f'{a.iter}' if a.method == 'esmda' else ''
-    return f'{a.method}{it}_{a.loc}_{a.forcing}_{a.days}d_step{a.stepH}h_every{a.freqH}h_N{a.nens}_s{a.seed}'
+    options = [(a.soil != 'loam', a.soil), (a.noise != cfg.NOISE_PCT, f'noise{a.noise:g}'),
+               (a.err != a.noise, f'err{a.err:g}'), (a.persist, f'persist{a.persist:g}'),
+               (a.badelec, f'bad{a.badelec}')]
+    extra = ''.join(f'_{text}' for used, text in options if used)
+    return f'{a.method}{it}_{a.loc}_{a.forcing}_{a.days}d_step{a.stepH}h_every{a.freqH}h_N{a.nens}{extra}_s{a.seed}'
 
 
 def scenario():
@@ -79,19 +89,19 @@ def sample_prior(simu, nens, seed):
     return ens
 
 
-def observations(line, times, rhoa, seed, folder, open_loop=False):
+def observations(line, times, rhoa, a, folder):
     """pyCATHY observations of the surveys, in time order, with their noise."""
     from pyCATHY.DA.observations import read_observations
 
     meta = line.meta()
-    err = cfg.NOISE_PCT
-    if open_loop:                                         # a huge error leaves the ensemble unchanged
+    err = a.err
+    if a.method == 'open':                                # a huge error leaves the ensemble unchanged
         err = 1e30
         meta.pop('data_err_unit')
     obs = {}
     for t, r in zip(times, rhoa):
         path = os.path.join(folder, f'survey_{int(t) // 3600:04d}h.data')
-        line.data(add_noise(r, seed, t)).save(path, 'a b m n k r rhoa err valid')
+        line.data(add_noise(r, a.seed, t, a.noise, a.persist), a.err).save(path, 'a b m n k r rhoa err valid')
         obs = read_observations(obs, path, data_type='ERT', data_err=err, tA=float(t), obs_cov_type='data_err',
                                 meta=meta, fwdNoiseLevel=0)
     return obs
@@ -143,7 +153,12 @@ def run(a):
     name = run_name(a)
     out = os.path.join(cfg.DATA, 'da', name)
     os.makedirs(out, exist_ok=True)
+    cfg.use_soil(a.soil)
     truth, _, line, times, rhoa = run_truth.twin(a.forcing, a.days, a.stepH, a.freqH)
+    if a.badelec:
+        bad = np.random.default_rng(a.seed).choice(cfg.N_ELEC, a.badelec, replace=False)
+        line, kept = line.without(bad, out)
+        rhoa = rhoa[:, kept]
 
     started = time.time()
     projects = os.path.join(cfg.DATA, 'projects')
@@ -151,7 +166,7 @@ def run(a):
     simu = line_da_class()(dirName=projects, prj_name=name, notebook=False)
     grid = line_model.build(simu, a.forcing, a.days, a.stepH, zroot=[cfg.PRIOR_ZROOT[0]] * cfg.N_PLANTS)
     simu.create_mesh_vtk()
-    obs = observations(line, times, rhoa, a.seed, out, open_loop=a.method == 'open')
+    obs = observations(line, times, rhoa, a, out)
     make_data_cov(simu, obs, list_assimilated_obs='all', diagonal=True)
     ens = sample_prior(simu, a.nens, a.seed)
     simu.set_Archie_parm(porosity=[cfg.POROSITY], **cfg.ARCHIE)
@@ -162,7 +177,7 @@ def run(a):
     mask = localisation.plant_data_mask(quadrupole_centres(line.scheme), PLANTS + extra) if a.loc == 'exclusion' else None
     da_config = dict(seed=a.seed, threshold_rejected=80, use_log_transformed_obs=True, psi_bounds=cfg.PSI_BOUNDS,
                      cleanup_vtk='all')
-    cathy_options = dict(TRAFLAG=0, DTMIN=cfg.DTMIN, DELTAT=1.0, DTMAX=cfg.DTMAX)
+    cathy_options = dict(TRAFLAG=0, DTMIN=cfg.DTMIN, DELTAT=1.0, DTMAX=cfg.DTMAX, TOLUNS=cfg.TOLUNS)
 
     if a.method == 'esmda':
         esmda_cathy.PRINT_LAG_TOL = cfg.DTMAX             # CATHY prints up to one time step late, as in the truth

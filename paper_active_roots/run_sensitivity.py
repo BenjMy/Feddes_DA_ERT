@@ -4,7 +4,8 @@
 
 Each plant's ZROOT is increased by 10 % in a CATHY run of its own; the change of the apparent resistivities
 gives the linear standard deviation of the five depths, when they are the only unknowns and the data have 5 %
-noise. A real assimilation, with unknown water states, cannot do better. Writes DATA/sensitivity_<forcing>.csv.
+noise. A real assimilation, with unknown water states, cannot do better. Writes DATA/sensitivity_<forcing>.csv,
+with the soil in the name when it is not the loam. The values are proportional to the noise level.
 """
 import argparse
 import os
@@ -23,7 +24,7 @@ def _perturbed(args):
     forcing, days, step_h, plant = args
     z = cfg.ZROOT_TRUE.copy()
     z[plant] *= 1 + STEP
-    return run_truth.run_cathy(forcing, days, step_h, z, name=f'sens_{forcing}_{days}d_p{plant + 1}')['sw']
+    return run_truth.run_cathy(forcing, days, step_h, z, name=f'sens_{forcing}_{days}d_p{plant + 1}{run_truth.soil_tag()}')['sw']
 
 
 def linear_sd(jacobian, relative_error):
@@ -47,16 +48,18 @@ def main(forcing='single', days=14, step_h=3, at_days=(1, 2, 3, 4, 5, 7, 10, 14)
         out += [{'day': d, 'plant': i + 1, 'zroot': cfg.ZROOT_TRUE[i], 'sd_m': sd[i], 'max_change_pct': change[i]}
                 for i in range(cfg.N_PLANTS)]
     table = pd.DataFrame(out)
-    table.to_csv(os.path.join(cfg.DATA, f'sensitivity_{forcing}.csv'), index=False, float_format='%.4f')
+    table.to_csv(os.path.join(cfg.DATA, f'sensitivity_{forcing}{run_truth.soil_tag()}.csv'), index=False, float_format='%.4f')
     return table
 
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('-forcing', default='single', choices=list(cfg.FORCINGS))
+    p.add_argument('-soil', default='loam', choices=list(cfg.SOILS))
     p.add_argument('-days', type=int, default=14)
     p.add_argument('-workers', type=int, default=None)
     a = p.parse_args()
+    cfg.use_soil(a.soil)
     t = main(a.forcing, a.days, workers=a.workers)
     print((100 * t.pivot(index='day', columns='zroot', values='sd_m')).round(1).to_string())
     print(t.pivot(index='day', columns='zroot', values='max_change_pct').round(1).to_string())
