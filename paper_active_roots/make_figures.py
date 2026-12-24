@@ -7,7 +7,8 @@
     python make_figures.py da <run> [<run>]     estimated depths of the runs, one row per run (figure 5)
     python make_figures.py states <run>         maps and time series of a filter run (figures 6 to 9)
 
-<run> is a folder of DATA/da. Every line, colour and symbol is named in the legend of its own figure.
+<run> is a folder of DATA/da. Every line, colour and symbol is named in the legend of its own figure,
+and every figure through time has the forcing on top.
 """
 import argparse
 import json
@@ -51,6 +52,59 @@ def save(fig, name):
 def top_legend(fig, handles, ncol=2):
     """Legend above the panels."""
     fig.legend(handles=handles, loc='outside upper left', ncol=ncol, handlelength=2.2, columnspacing=1.6)
+
+
+RAIN, ET = '#5b6b7b', '#b07d00'
+
+
+def forcing_panel(ax, forcing, days, step_h=3, surveys=None, shown=(), title='Forcing'):
+    """Forcing against time (days): rain (bars as wide as the rain lasts), ET demand, surveys and days shown."""
+    times, rain, demand = line_model.forcing_series(forcing, days, step_h)
+    t, step = times[:-1] / 86400, step_h / 24
+    day = np.arange(days)
+    total = [1000 * rain[:-1][t // 1 == d].sum() * step * 86400 for d in day]
+    wet = [(t[(t // 1 == d) & (rain[:-1] > 0)]) for d in day]
+    for d, mm, hours in zip(day, total, wet):
+        if mm:
+            ax.bar(hours[0], mm, width=len(hours) * step, align='edge', color=RAIN, lw=0)
+    for value, ls in ((cfg.ET_PLANT, '-'), (cfg.ET_BARE, (0, (2, 1.5)))):
+        daily = [value * demand[:-1][t // 1 == d].sum() * step * 86400 for d in day]
+        ax.step(np.r_[day, days], np.r_[daily, daily[-1]], where='post', color=ET, lw=2, ls=ls)
+    top = 1.25 * max(total)
+    if surveys is not None:
+        ax.plot(surveys, np.full(len(surveys), 0.93 * top), '^', color=MUTED, ms=5, clip_on=False)
+    for d in shown:
+        ax.axvline(d, color=INK, lw=1.4, ls=':')
+    ax.set(xlim=(0, days), ylim=(0, top), yticks=[0, 10, 20] if max(total) > 15 else [0, 5, 10])
+    ax.set_ylabel('mm/day')
+    if title:
+        ax.set_title(title, loc='left')
+
+
+def forcing_legend(surveys=True, shown=False):
+    out = [Patch(color=RAIN, label='rain, total of the day (bar width = duration)'),
+           Line2D([], [], color=ET, lw=2, label='ET demand of the plants'),
+           Line2D([], [], color=ET, lw=2, ls=(0, (2, 1.5)), label='ET demand of bare soil')]
+    if surveys:
+        out.append(Line2D([], [], color=MUTED, marker='^', ls='', ms=6, label='ERT survey'))
+    if shown:
+        out.append(Line2D([], [], color=INK, lw=1.4, ls=':', label='end of the days shown below'))
+    return out
+
+
+def sections_with_forcing(rows, cols, figsize, days, sharey=True, forcing='weekly', n_days=14, step_h=3, surveys=None):
+    """Figure with a forcing strip on top of a grid of section panels. Returns (figure, axes of the sections)."""
+    fig = plt.figure(figsize=figsize, layout='constrained')
+    grid = fig.add_gridspec(rows + 1, cols, height_ratios=[0.6] + [1] * rows)
+    strip = fig.add_subplot(grid[0, :])
+    forcing_panel(strip, forcing, n_days, step_h, surveys, days, 'Forcing, by day of the run')
+    strip.set_xticks(range(0, n_days + 1))
+    axes = np.empty((rows, cols), object)
+    for k in range(rows):
+        for j in range(cols):
+            axes[k, j] = fig.add_subplot(grid[k + 1, j], sharex=axes[0, 0], sharey=axes[0, 0] if sharey else None)
+            axes[k, j].tick_params(labelbottom=k == rows - 1, labelleft=j == 0 or not sharey)
+    return fig, axes
 
 
 TRUE_BOX = Line2D([], [], color=TRUE, lw=1.8, label='true root zone: plant width and ZROOT')
@@ -123,7 +177,8 @@ def twin_figures(days=(1, 3, 6, 13)):
     truth, grid, line, times, rhoa = run_truth.twin('weekly', 14, 3, 24)
     row = {d: np.flatnonzero(truth['times'] == d * 86400)[0] for d in days}
 
-    fig, axes = plt.subplots(len(days), 2, figsize=(11, 11), sharex=True, sharey=True, layout='constrained')
+    surveys = np.asarray(times) / 86400
+    fig, axes = sections_with_forcing(len(days), 2, (11, 13), days, surveys=surveys)
     parts = {d: uptake_section(grid, truth, d) for d in days}
     top = max(np.percentile(q[q > 0], 98) for q, _ in parts.values())
     for k, d in enumerate(days):
@@ -141,11 +196,11 @@ def twin_figures(days=(1, 3, 6, 13)):
     bar = dict(location='bottom', shrink=0.9, aspect=30)
     fig.colorbar(water, ax=axes[:, 0], label='water content (m³/m³)', extend='both', **bar)
     fig.colorbar(roots, ax=axes[:, 1], label='root uptake (% of soil volume per day)', extend='max', **bar)
-    top_legend(fig, [TRUE_BOX, Line2D([], [], color=INK, lw=3, label='active root depth z90: 90 % of the uptake is above')],
-               ncol=1)
+    top_legend(fig, [TRUE_BOX, Line2D([], [], color=INK, lw=3, label='active root depth z90: 90 % of uptake is above')] +
+               forcing_legend(shown=True), ncol=2)
     save(fig, 'fig2_twin_pycathy.png')
 
-    fig, axes = plt.subplots(len(days), 3, figsize=(14, 11), sharex=True, layout='constrained')
+    fig, axes = sections_with_forcing(len(days), 3, (14, 13), days, sharey=False, surveys=surveys)
     scale = dict(cmap=WATER, vmin=3, vmax=24)
     s = line.scheme
     a, b, m, n = [np.array(s[c], int) * cfg.ELEC_SPACING for c in 'abmn']
@@ -171,13 +226,15 @@ def twin_figures(days=(1, 3, 6, 13)):
                  extend='both')
     top_legend(fig, [TRUE_BOX, Line2D([], [], marker='v', ls='', color=INK, ms=6, label='electrode'),
                      Line2D([], [], marker='s', ls='', color='#5a95d6', ms=7,
-                            label='one measurement, at its pseudo-depth')], ncol=3)
+                            label='one measurement, at its pseudo-depth')] +
+               forcing_legend(shown=True), ncol=3)
     save(fig, 'fig3_twin_ert.png')
 
 
 def sensitivity_figure(forcing='single'):
     t = pd.read_csv(os.path.join(cfg.DATA, f'sensitivity_{forcing}.csv'))
-    fig, ax = plt.subplots(figsize=(8, 5.6), layout='constrained')
+    fig, (top, ax) = plt.subplots(2, 1, figsize=(8, 7.6), sharex=True, height_ratios=[1, 3.2], layout='constrained')
+    forcing_panel(top, forcing, int(t.day.max()))
     zs = np.sort(t.zroot.unique())
     for k, z in reversed(list(enumerate(zs))):            # legend in the order of the curves
         g = t[t.zroot == z]
@@ -189,8 +246,10 @@ def sensitivity_figure(forcing='single'):
     ax.minorticks_off()
     ax.set_xlabel('days since the rain')
     ax.set_ylabel('best precision of ZROOT\nfrom one survey (± cm)')
-    ax.set_ylim(0.4, 45)
+    ax.set_ylim(0.4, 90)
+    ax.set_xticks(range(0, int(t.day.max()) + 1, 2))
     ax.legend(loc='upper right')
+    top_legend(fig, forcing_legend(surveys=False), ncol=1)
     save(fig, f'fig4_detectability_{forcing}.png')
 
 
@@ -249,8 +308,28 @@ def da_figure(names):
         d = os.path.join(cfg.DATA, 'da', n)
         with open(os.path.join(d, 'run.json')) as f:
             runs.append((json.load(f), pd.read_csv(os.path.join(d, 'params.csv'))))
-    fig, axes = plt.subplots(len(runs), cfg.N_PLANTS, figsize=(13, 3.6 * len(runs) + 1.1), sharey=True, squeeze=False,
-                             layout='constrained')
+    # the forcing goes right above the first run that has a time axis (ES-MDA has iterations)
+    timed = [k for k, (info, _) in enumerate(runs) if info['method'] != 'esmda']
+    rows = list(range(len(runs)))
+    if timed:
+        rows.insert(timed[0], 'forcing')
+    fig = plt.figure(figsize=(13, 3.6 * len(runs) + 3), layout='constrained')
+    spec = fig.add_gridspec(len(rows), cfg.N_PLANTS, height_ratios=[0.5 if k == 'forcing' else 1 for k in rows])
+    axes = np.empty((len(runs), cfg.N_PLANTS), object)
+    for line, k in enumerate(rows):
+        for i in range(cfg.N_PLANTS):
+            ax = fig.add_subplot(spec[line, i])
+            ax.tick_params(labelleft=i == 0)
+            if k != 'forcing':
+                axes[k, i] = ax
+                continue
+            info, t = runs[timed[0]]
+            forcing_panel(ax, info['forcing'], info['days'], info['stepH'], t['update'].unique()[1:], title=None)
+            ax.set_xlim(-0.4, info['days'] + 0.4)         # the axis of the panels below
+            ax.set_xticks(range(0, info['days'] + 1, 7))
+            if i:
+                ax.set_ylabel('')
+            ax.set_title(f'plant {i + 1}\ntrue {cfg.ZROOT_TRUE[i]:.2f} m')
     for r, (info, t) in enumerate(runs):
         g = t.groupby('update')
         lo, hi, mean = g.quantile(0.05), g.quantile(0.95), g.mean()
@@ -262,7 +341,9 @@ def da_figure(names):
             ax.plot(mean.index, mean[p], 'o-', color=BLUE, lw=2.2, ms=5)
             ax.set_ylim(1.2, 0)
             ax.set_xticks(range(info['iter'] + 1) if info['method'] == 'esmda' else range(0, info['days'] + 1, 7))
-            if r == 0:
+            if info['method'] != 'esmda':
+                ax.set_xlim(-0.4, info['days'] + 0.4)
+            if r == 0 and not timed:
                 ax.set_title(f'plant {i + 1}\ntrue {z:.2f} m')
             ax.set_xlabel('iteration (0 = prior)' if info['method'] == 'esmda' else 'day (0 = prior)')
         loc = '' if info['loc'] == 'none' else f", {info['loc']}"
@@ -270,7 +351,8 @@ def da_figure(names):
     top_legend(fig, [Line2D([], [], color=BLUE, marker='o', lw=2.2, ms=5, label='ensemble mean, after each update'),
                      Patch(color=BLUE, alpha=0.25, label='5 to 95 % of the members'),
                      Line2D([], [], color=TRUE, lw=1.8, label='true ZROOT'),
-                     Patch(color=TRUE, alpha=0.18, label='success: within 5 cm of the truth')])
+                     Patch(color=TRUE, alpha=0.18, label='success: within 5 cm of the truth')] +
+               (forcing_legend() if timed else []), ncol=3)
     save(fig, 'fig5_da_zroot.png')
 
 
@@ -280,7 +362,9 @@ def maps_figure(run, get, days, cmap, label, name, limits, step, spread, survey)
     The estimated root zone is the mean ZROOT after the survey of day d + survey (-1: the one in use during day d).
     """
     method = METHOD[run.info['method']]
-    fig, axes = plt.subplots(len(days), 4, figsize=(13.5, 11), sharex=True, sharey=True, layout='constrained')
+    fig, axes = sections_with_forcing(len(days), 4, (13.5, 13), days, forcing=run.info['forcing'],
+                                      n_days=run.info['days'], step_h=run.info['stepH'],
+                                      surveys=run.params['update'].unique()[1:])
     for k, d in enumerate(days):
         true, members = get(d)
         mean = members.mean(0)
@@ -308,15 +392,30 @@ def maps_figure(run, get, days, cmap, label, name, limits, step, spread, survey)
     b.set_ticks([0, spread / 2, spread], labels=['0', f'{spread / 2:g}', f'{spread:g}'])
     top_legend(fig, [TRUE_BOX, Line2D([], [], color=INK, ls=(0, (3, 2)), lw=1.8,
                                       label=f'{method} root zone: mean ZROOT ' +
-                                      ('used that day' if survey else 'after the survey of that day'))], ncol=2)
+                                      ('used that day' if survey else 'after the survey of that day'))] +
+               forcing_legend(shown=True), ncol=2)
     save(fig, name)
 
 
 def series_figure(run, value, ylabel, name, points, depths, axis=None):
     """Truth and ensemble through time at a few depths, one panel per place along the line."""
     method, colors = METHOD[run.info['method']], ('#2a78d6', '#eb6834', '#1baf7a')
-    fig, axes = plt.subplots(len(points) // 2, 2, figsize=(12, 3.5 * len(points) // 2 + 1.6), sharex=True, sharey=True,
-                             layout='constrained')
+    n = len(points) // 2
+    surveys = run.params['update'].unique()[1:]
+    fig = plt.figure(figsize=(12, 3.5 * n + 4), layout='constrained')
+    spec = fig.add_gridspec(n + 1, 2, height_ratios=[0.55] + [1] * n)
+    for j in range(2):                                    # the same forcing above both columns
+        ax = fig.add_subplot(spec[0, j])
+        forcing_panel(ax, run.info['forcing'], run.info['days'], run.info['stepH'], surveys)
+        ax.set_xticks(range(0, run.info['days'] + 1, 2))
+        ax.tick_params(labelbottom=False, labelleft=j == 0)
+        if j:
+            ax.set_ylabel('')
+    axes = np.empty((n, 2), object)
+    for k in range(2 * n):
+        i, j = divmod(k, 2)
+        axes[i, j] = fig.add_subplot(spec[i + 1, j], sharex=axes[0, 0], sharey=axes[0, 0])
+        axes[i, j].tick_params(labelbottom=i == n - 1, labelleft=j == 0)
     for ax, (x, title) in zip(axes.flat, points):
         for day in np.unique(run.times[run.rain > 0] // 86400):
             ax.axvspan(day, day + cfg.RAIN_HOURS / 24, color='#9aa5b1', alpha=0.45, lw=0)
@@ -326,7 +425,6 @@ def series_figure(run, value, ylabel, name, points, depths, axis=None):
             ax.fill_between(t, np.quantile(v, 0.05, 1), np.quantile(v, 0.95, 1), color=color, alpha=0.25, lw=0)
             ax.plot(t, v.mean(1), color=color, lw=2)
             ax.plot(t_true, value(true), color=INK, lw=1.3, ls=(0, (3, 2)))
-        surveys = run.params['update'].unique()[1:]
         ax.plot(surveys, 0 * surveys + 0.03, '^', color=MUTED, ms=5, transform=ax.get_xaxis_transform(), clip_on=False)
         ax.set_title(title, loc='left')
         ax.set_xlim(0, run.info['days'])
@@ -340,8 +438,7 @@ def series_figure(run, value, ylabel, name, points, depths, axis=None):
     top_legend(fig, [Line2D([], [], color=c, lw=2, label=f'{method} mean at {z:.2f} m depth') for z, c in zip(depths, colors)] +
                [Patch(color=colors[0], alpha=0.25, label='5 to 95 % of the members, in the same colour'),
                 Line2D([], [], color=INK, lw=1.3, ls=(0, (3, 2)), label='truth'),
-                Patch(color='#9aa5b1', alpha=0.45, label='rain, 20 mm in 6 h'),
-                Line2D([], [], color=MUTED, marker='^', ls='', ms=6, label='ERT survey and update')], ncol=2)
+                Patch(color='#9aa5b1', alpha=0.45, label='hours of rain')] + forcing_legend(), ncol=2)
     save(fig, name)
 
 
