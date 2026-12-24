@@ -129,14 +129,14 @@ class Grid:
         layer = np.arange(len(self.nodes)) // n_surf
         self.depth = np.array([self.top - self.nodes[layer == k, 2].mean() for k in range(layer.max() + 1)])
         self.depth -= self.depth[0]
-        self._index = (layer, np.searchsorted(self.x, (self.nodes[:, 0] - cfg.OFFSET).round(3)))
+        self.index = (layer, np.searchsorted(self.x, (self.nodes[:, 0] - cfg.OFFSET).round(3)))
         self._count = np.zeros((len(self.depth), len(self.x)))
-        np.add.at(self._count, self._index, 1)
+        np.add.at(self._count, self.index, 1)
 
     def section(self, values):
         """Nodal values -> (n_depth, n_x) section, averaged across the line."""
         out = np.zeros_like(self._count)
-        np.add.at(out, self._index, np.asarray(values, float))
+        np.add.at(out, self.index, np.asarray(values, float))
         return out / self._count
 
     def plant_columns(self, plant):

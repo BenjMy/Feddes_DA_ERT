@@ -42,6 +42,9 @@ def parser():
     p.add_argument('-persist', type=float, default=0.0, help='correlation of the noise between surveys (0 to 1)')
     p.add_argument('-badelec', type=int, default=0, help='number of electrodes out of order, drawn with the seed')
     p.add_argument('-nens', type=int, default=32)
+    p.add_argument('-inflate', type=float, default=1.0, help='EnKF: factor on the spread after each update')
+    p.add_argument('-twin', default='easy', choices=('easy', 'hard'),
+                   help='hard: the truth has another soil and an uneven initial water state')
     p.add_argument('-iter', type=int, default=4, help='ES-MDA iterations')
     p.add_argument('-seed', type=int, default=1, help='prior, filter and data noise')
     p.add_argument('-keep', action='store_true', help='keep the CATHY folders of the members')
@@ -56,6 +59,8 @@ def parse(argv=None, p=None):
         p.error('-freqH must be a multiple of -stepH')
     if a.loc != 'none' and a.method not in ('enkf', 'esmda'):
         p.error('-loc applies to enkf and esmda only')
+    if a.inflate != 1 and a.method != 'enkf':
+        p.error('-inflate applies to enkf only')
     return a
 
 
@@ -63,7 +68,7 @@ def run_name(a):
     it = f'{a.iter}' if a.method == 'esmda' else ''
     options = [(a.soil != 'loam', a.soil), (a.noise != cfg.NOISE_PCT, f'noise{a.noise:g}'),
                (a.err != a.noise, f'err{a.err:g}'), (a.persist, f'persist{a.persist:g}'),
-               (a.badelec, f'bad{a.badelec}')]
+               (a.badelec, f'bad{a.badelec}'), (a.inflate != 1, f'inflate{a.inflate:g}'), (a.twin == 'hard', 'hard')]
     extra = ''.join(f'_{text}' for used, text in options if used)
     return f'{a.method}{it}_{a.loc}_{a.forcing}_{a.days}d_step{a.stepH}h_every{a.freqH}h_N{a.nens}{extra}_s{a.seed}'
 
@@ -161,7 +166,7 @@ class FivePlants:
         return run_name(a)
 
     def twin(self, a):
-        return run_truth.twin(a.forcing, a.days, a.stepH, a.freqH)
+        return run_truth.twin(a.forcing, a.days, a.stepH, a.freqH, a.seed if a.twin == 'hard' else None)
 
     def build(self, simu, a):
         return line_model.build(simu, a.forcing, a.days, a.stepH, zroot=[cfg.PRIOR_ZROOT[0]] * cfg.N_PLANTS)
@@ -225,10 +230,11 @@ def run(a, case=None):
         misfit = np.asarray(res.misfit_history).tolist()
     else:
         localisation.adaptive.register(c)
+        analysis = AnalysisConfig(localisation_matrix=mask, inflation_states=a.inflate, inflation_params=a.inflate)
         filter_name = 'pf' if a.method == 'pf' else localisation.adaptive.FILTER_NAME
         simu.run_DA_sequential(dict_obs=obs, list_assimilated_obs='all', list_parm2update=['St. var.'] + names,
                                DA_type=filter_name, dict_parm_pert=ens, parallel=True,
-                               config=DAConfig(analysis=AnalysisConfig(localisation_matrix=mask), **da_config),
+                               config=DAConfig(analysis=analysis, **da_config),
                                **cathy_options)
         table = parameter_table(ens, a.method, times, a.iter, names=case.names)
         misfit = None

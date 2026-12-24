@@ -79,7 +79,7 @@ class FilterRun:
         A survey time appears twice, with the forecast and then the updated state.
         """
         i, j = np.argmin(np.abs(self.grid.depth - depth)), np.argmin(np.abs(self.grid.x - x))
-        layer, column = self.grid._index
+        layer, column = self.grid.index
         nodes = np.flatnonzero((layer == i) & (column == j))
         before = self.states['psi'].values[:, :, nodes].mean(-1)
         after = self.states['analysis'].values[:, :, nodes].mean(-1)

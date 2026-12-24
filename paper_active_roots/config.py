@@ -61,6 +61,12 @@ def use_soil(name):
 use_soil('loam')
 PSI_INI = -1.0                                           # uniform initial pressure head
 
+# --- harder twin: the truth differs from the model of the members (run_da.py -twin hard) -----------------
+# hydraulic properties of the true soil, relative to the soil of the members
+TRUE_SOIL_FACTORS = {'PERMX': 2.0, 'PERMY': 2.0, 'PERMZ': 2.0, 'VGNCELL': 0.96, 'VGPSATCELL': 0.8}
+# true initial head: PSI_INI plus an uneven part with this standard deviation and correlation lengths (m)
+UNEVEN_PSI_SD, UNEVEN_PSI_X, UNEVEN_PSI_Z = 0.30, 1.0, 0.30
+
 # --- water uptake (Feddes) --------------------------------------------------------------------------------
 PCANA, PCREF, PCWLT, PZ, OMGC = -0.3, -5.0, -80.0, 1.0, 1.0
 

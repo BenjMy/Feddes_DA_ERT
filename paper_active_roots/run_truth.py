@@ -6,6 +6,7 @@ Writes DATA/truth/<name>/truth.npz (pressure head and saturation at every forcin
 rhoa_<hours>h.npy (noise-free apparent resistivity) for every survey. Both are kept and reused.
 """
 import argparse
+import functools
 import os
 from concurrent.futures import ProcessPoolExecutor
 
@@ -16,8 +17,33 @@ import line_model
 from line_ert import LineERT
 
 
+def uneven_head(x, depth, seed):
+    """Initial pressure head (n_depth, n_x) of the harder twin: a smooth random field around PSI_INI."""
+    def smooth(a, length):                                # square root of a Gaussian correlation
+        w = np.exp(-((a[:, None] - a) / length) ** 2)
+        return w / np.sqrt((w ** 2).sum(1, keepdims=True))
+
+    white = np.random.default_rng([int(seed), 7]).standard_normal((len(depth), len(x)))
+    field = smooth(np.asarray(depth), cfg.UNEVEN_PSI_Z) @ white @ smooth(np.asarray(x), cfg.UNEVEN_PSI_X).T
+    return np.minimum(cfg.PSI_INI + cfg.UNEVEN_PSI_SD * field, -0.1)
+
+
+def build_hard(simu, forcing, days, step_h, zroot, seed):
+    """line_model.build with another soil (config.TRUE_SOIL_FACTORS) and an uneven initial head."""
+    grid = line_model.build(simu, forcing, days, step_h, zroot)
+    soil = {k: [v[0] * cfg.TRUE_SOIL_FACTORS.get(k, 1.0)] for k, v in cfg.SOIL.items()}
+    simu.update_soil(PMIN=-1e35, SPP_map=soil, FP_map=line_model.feddes_table(zroot))
+    head = uneven_head(grid.x, grid.depth, seed)[grid.index]
+    simu.update_ic(INDP=1, IPOND=0, pressure_head_ini=head)
+    return grid
+
+
 def soil_tag():
     return '' if cfg.SOIL_NAME == 'loam' else f'_{cfg.SOIL_NAME}'
+
+
+def hard_tag(hard):
+    return '' if hard is None else f'_hard{hard}'
 
 
 def truth_name(forcing, days, step_h):
@@ -57,11 +83,13 @@ def run_cathy(forcing='weekly', days=14, step_h=3, zroot=cfg.ZROOT_TRUE, name=No
             'tetra': simu.grid3d['mesh_tetra'], 'nnod': simu.grid3d['nnod'], 'zroot': np.asarray(zroot, float)}
 
 
-def load(forcing='weekly', days=14, step_h=3):
-    """(truth dict, Grid), running CATHY if the truth does not exist yet."""
-    path = os.path.join(folder(forcing, days, step_h), 'truth.npz')
+def load(forcing='weekly', days=14, step_h=3, hard=None):
+    """(truth dict, Grid), running CATHY if the truth does not exist yet. hard: seed of the harder twin."""
+    where = folder(forcing, days, step_h) + hard_tag(hard)
+    path = os.path.join(where, 'truth.npz')
     if not os.path.exists(path):
-        np.savez_compressed(path, **run_cathy(forcing, days, step_h))
+        build = line_model.build if hard is None else functools.partial(build_hard, seed=hard)
+        np.savez_compressed(path, **run_cathy(forcing, days, step_h, name=os.path.basename(where), build=build))
     t = dict(np.load(path))
     return t, line_model.Grid({'mesh3d_nodes': t['nodes'], 'mesh_tetra': t['tetra'], 'nnod': t['nnod']})
 
@@ -98,10 +126,10 @@ def surveys(truth, line, times, where, workers=None):
     return np.array([np.load(p) for p in paths])
 
 
-def twin(forcing='weekly', days=14, step_h=3, freq_h=24):
+def twin(forcing='weekly', days=14, step_h=3, freq_h=24, hard=None):
     """Everything a DA run needs: truth, grid, ERT line, survey times and noise-free data."""
-    truth, grid = load(forcing, days, step_h)
-    where = folder(forcing, days, step_h)
+    truth, grid = load(forcing, days, step_h, hard)
+    where = folder(forcing, days, step_h) + hard_tag(hard)
     line = LineERT(os.path.join(where, 'ert'), grid)
     times = survey_times(days, freq_h)
     return truth, grid, line, times, surveys(truth, line, times, where)

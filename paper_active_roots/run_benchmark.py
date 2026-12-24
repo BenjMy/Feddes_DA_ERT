@@ -29,7 +29,15 @@ def stage_1():
     return [f'{m} {NOISE} -seed {s}' for s in SEEDS for m in methods]
 
 
-STAGES = {1: stage_1}
+def stage_2():
+    """Why the spread is too small: members and inflation, error given to the DA, and a harder twin."""
+    cases = [f'-method enkf -nens {n} -inflate {f}' for n in (32, 128) for f in (1, 1.05)]     # clean data
+    cases += [f'-method {m} {NOISE} -err 20' for m in ('enkf', 'esmda')]
+    cases += [f'-method {m} {NOISE} -twin hard' for m in ('enkf', 'esmda')]
+    return [f'{c} -seed {s}' for s in SEEDS for c in cases]
+
+
+STAGES = {1: stage_1, 2: stage_2}
 RESULTS = ('run.json', 'params.csv', 'states.npz')
 
 

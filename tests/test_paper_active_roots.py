@@ -256,6 +256,18 @@ def test_score_of_a_run():
     assert s.error[1] == pytest.approx(0.10)
 
 
+def test_uneven_initial_head_of_the_harder_twin():
+    import run_truth
+
+    x, depth = np.arange(0, 10.01, 0.1), cfg.LAYER_EDGES
+    fields = np.array([run_truth.uneven_head(x, depth, s) for s in range(40)])
+    assert np.array_equal(fields[3], run_truth.uneven_head(x, depth, 3))
+    assert fields.mean() == pytest.approx(cfg.PSI_INI, abs=0.05)
+    assert fields.std() == pytest.approx(cfg.UNEVEN_PSI_SD, rel=0.1)
+    near, far = fields[:, 5, 50] - fields[:, 5, 51], fields[:, 5, 50] - fields[:, 5, 90]
+    assert near.std() < 0.3 * far.std()                   # smooth along the line
+
+
 # --- agroforestry line --------------------------------------------------------------------------------------
 @pytest.fixture
 def agro(monkeypatch):
