@@ -126,37 +126,25 @@ def twin_figures(days=(1, 3, 6, 13)):
     save(fig, 'fig3_twin_ert.png')
 
 
-def end_labels(ax, x, items, gap):
-    """Direct labels at the end of lines, pushed apart vertically so that they do not overlap (log or linear)."""
-    last = -np.inf
-    for y, text in sorted(items):
-        pos = max(ax.transData.transform((x, y))[1], last + gap)
-        last = pos
-        ax.annotate(text, (x, ax.transData.inverted().transform((0, pos))[1]), xytext=(6, 0), va='center',
-                    textcoords='offset points', annotation_clip=False)
-
-
 def sensitivity_figure(forcing='single'):
     t = pd.read_csv(os.path.join(cfg.DATA, f'sensitivity_{forcing}.csv'))
-    fig, ax = plt.subplots(figsize=(6.6, 4.2))
+    fig, ax = plt.subplots(figsize=(6.6, 4.2), layout='constrained')
     zs = np.sort(t.zroot.unique())
-    ends = []
-    for k, z in enumerate(zs):
+    for k, z in reversed(list(enumerate(zs))):            # legend in the order of the curves
         g = t[t.zroot == z]
-        ax.plot(g.day, 100 * g.sd_m, 'o-', color=DEPTHS(k / (len(zs) - 1)), lw=2, ms=6, mec='w')
-        ends.append((100 * g.sd_m.iloc[-1], f'ZROOT {z:.2f} m'))
+        ax.plot(g.day, 100 * g.sd_m, 'o-', color=DEPTHS(k / (len(zs) - 1)), lw=2, ms=6, mec='w',
+                label=f'{z:.2f} m')
     ax.axhline(100 * cfg.TOLERANCE, color=TRUE, lw=1.3)
     ax.set_yscale('log')
-    ax.set_yticks([0.1, 0.3, 1, 3, 10, 30], ['0.1', '0.3', '1', '3', '10', '30'])
+    ax.set_yticks([1, 3, 10, 30], ['1', '3', '10', '30'])
     ax.minorticks_off()
-    ax.annotate('success criterion, 5 cm', (t.day.max(), 100 * cfg.TOLERANCE), xytext=(0, 4), ha='right',
+    ax.annotate('success criterion, 5 cm', (t.day.max(), 100 * cfg.TOLERANCE), xytext=(0, 5), ha='right',
                 textcoords='offset points', color=INK)
     ax.set_xlabel('days since the rain')
     ax.set_ylabel('best possible precision of ZROOT (cm)')
-    fig.subplots_adjust(left=0.11, right=0.83, bottom=0.13, top=0.97)
-    fig.canvas.draw()
-    end_labels(ax, t.day.max(), ends, gap=14 * fig.dpi / 100)
-    save(fig, f'fig5_detectability_{forcing}.png')
+    ax.set_ylim(0.4, 45)
+    ax.legend(title='true ZROOT', frameon=False, loc='upper right')
+    save(fig, f'fig4_detectability_{forcing}.png')
 
 
 def da_figure(names):
