@@ -28,7 +28,7 @@ PYCATHY_NAME = {p: f'ZROOT{cfg.N_BARE + i}' for i, p in enumerate(PLANTS)}
 LOC_C = 3.0                                              # correlation threshold: best of 1 and 3 in the rhizotron
 
 
-def parse(argv=None):
+def parser():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('-method', default='enkf', choices=METHODS)
     p.add_argument('-loc', default='none', choices=localisation.KINDS)
@@ -45,6 +45,11 @@ def parse(argv=None):
     p.add_argument('-iter', type=int, default=4, help='ES-MDA iterations')
     p.add_argument('-seed', type=int, default=1, help='prior, filter and data noise')
     p.add_argument('-keep', action='store_true', help='keep the CATHY folders of the members')
+    return p
+
+
+def parse(argv=None, p=None):
+    p = p or parser()
     a = p.parse_args(argv)
     a.err = a.noise if a.err is None else a.err
     if a.freqH % a.stepH:
@@ -76,13 +81,13 @@ def scenario():
             'listUpdateParm': ['St. var.']}
 
 
-def sample_prior(simu, nens, seed):
-    """Prior ensemble (pyCATHY perturbation dictionary)."""
+def sample_prior(simu, nens, seed, prior=None):
+    """Prior ensemble (pyCATHY perturbation dictionary); prior: a pyCATHY scenario, default `scenario()`."""
     from pyCATHY.DA import perturbate
 
     np.random.seed(seed)
     ens = {}
-    for p in perturbate.perturbate(simu, scenario(), nens):
+    for p in perturbate.perturbate(simu, prior or scenario(), nens):
         ens = perturbate.perturbate_parm(ens, parm=p, type_parm=p['type_parm'], mean=p['mean'], sd=p['sd'],
                                          sampling_type=p['sampling_type'], ensemble_size=nens,
                                          per_type=p['per_type'], savefig=False)
@@ -112,18 +117,19 @@ def update_times(method, times, n_iter):
     return np.arange(n_iter + 1) if method == 'esmda' else np.r_[0, np.asarray(times) / 86400]
 
 
-def parameter_table(ens, method, times, n_iter, history=None):
-    """Long table update, member, one column per plant."""
+def parameter_table(ens, method, times, n_iter, history=None, names=PYCATHY_NAME):
+    """Long table update, member, one column per parameter; names: {column: name in pyCATHY}."""
+    first = list(names)[0]
     label = update_times(method, times, n_iter)
     if history is None:
         n_up = len(label)
-        missing = np.full(np.size(ens[PYCATHY_NAME[PLANTS[0]]]['ini_perturbation']), np.nan)
-        history = {p: np.array([np.ravel(ens[PYCATHY_NAME[p]]['ini_perturbation'])] +
-                               [np.ravel(ens[PYCATHY_NAME[p]].get(f'update_nb{k}', missing)) for k in range(1, n_up)])
-                   for p in PLANTS}
-    n_up, n_ens = history[PLANTS[0]].shape
+        missing = np.full(np.size(ens[names[first]]['ini_perturbation']), np.nan)
+        history = {p: np.array([np.ravel(ens[key]['ini_perturbation'])] +
+                               [np.ravel(ens[key].get(f'update_nb{k}', missing)) for k in range(1, n_up)])
+                   for p, key in names.items()}
+    n_up, n_ens = history[first].shape
     return pd.DataFrame({'update': np.repeat(label[:n_up], n_ens), 'member': np.tile(np.arange(n_ens), n_up),
-                         **{p: history[p].ravel() for p in PLANTS}})
+                         **{p: history[p].ravel() for p in names}})
 
 
 def line_da_class():
@@ -144,17 +150,39 @@ def line_da_class():
     return LineDA
 
 
-def run(a):
+class FivePlants:
+    """What `run` needs to know about a case; agroforestry.py has another one."""
+    names = PYCATHY_NAME                                  # estimated parameters: {our name: pyCATHY name}
+    truth = cfg.ZROOT_TRUE                                # their true values
+    da_class = staticmethod(line_da_class)
+    data_mask = staticmethod(localisation.plant_data_mask)
+
+    def run_name(self, a):
+        return run_name(a)
+
+    def twin(self, a):
+        return run_truth.twin(a.forcing, a.days, a.stepH, a.freqH)
+
+    def build(self, simu, a):
+        return line_model.build(simu, a.forcing, a.days, a.stepH, zroot=[cfg.PRIOR_ZROOT[0]] * cfg.N_PLANTS)
+
+    def sample_prior(self, simu, a):
+        return sample_prior(simu, a.nens, a.seed)
+
+
+def run(a, case=None):
     from pyCATHY.DA import cathy_DA, esmda, esmda_cathy
     from pyCATHY.DA.analysis import AnalysisConfig, DAConfig
     from pyCATHY.DA.observations import make_data_cov
 
     cathy_DA.RESERVED_CPUS = 0                            # pyCATHY keeps 5 CPUs free by default: 1 worker on 4 CPUs
-    name = run_name(a)
+    case = case or FivePlants()
+    params = list(case.names)
+    name = case.run_name(a)
     out = os.path.join(cfg.DATA, 'da', name)
     os.makedirs(out, exist_ok=True)
     cfg.use_soil(a.soil)
-    truth, _, line, times, rhoa = run_truth.twin(a.forcing, a.days, a.stepH, a.freqH)
+    truth, _, line, times, rhoa = case.twin(a)
     if a.badelec:
         bad = np.random.default_rng(a.seed).choice(cfg.N_ELEC, a.badelec, replace=False)
         line, kept = line.without(bad, out)
@@ -163,18 +191,18 @@ def run(a):
     started = time.time()
     projects = os.path.join(cfg.DATA, 'projects')
     shutil.rmtree(os.path.join(projects, name), ignore_errors=True)   # members of an interrupted run
-    simu = line_da_class()(dirName=projects, prj_name=name, notebook=False)
-    grid = line_model.build(simu, a.forcing, a.days, a.stepH, zroot=[cfg.PRIOR_ZROOT[0]] * cfg.N_PLANTS)
+    simu = case.da_class()(dirName=projects, prj_name=name, notebook=False)
+    grid = case.build(simu, a)
     simu.create_mesh_vtk()
     obs = observations(line, times, rhoa, a, out)
     make_data_cov(simu, obs, list_assimilated_obs='all', diagonal=True)
-    ens = sample_prior(simu, a.nens, a.seed)
+    ens = case.sample_prior(simu, a)
     simu.set_Archie_parm(porosity=[cfg.POROSITY], **cfg.ARCHIE)
 
     extra = ['ic'] if a.method == 'esmda' else []
-    names = [PYCATHY_NAME[p] for p in PLANTS] + extra     # the filters correct the state, ES-MDA its start
+    names = list(case.names.values()) + extra             # the filters correct the state, ES-MDA its start
     c = LOC_C if a.loc == 'covariance' else 0.0
-    mask = localisation.plant_data_mask(quadrupole_centres(line.scheme), PLANTS + extra) if a.loc == 'exclusion' else None
+    mask = case.data_mask(quadrupole_centres(line.scheme), params + extra) if a.loc == 'exclusion' else None
     da_config = dict(seed=a.seed, threshold_rejected=80, use_log_transformed_obs=True, psi_bounds=cfg.PSI_BOUNDS,
                      cleanup_vtk='all')
     cathy_options = dict(TRAFLAG=0, DTMIN=cfg.DTMIN, DELTAT=1.0, DTMAX=cfg.DTMAX, TOLUNS=cfg.TOLUNS)
@@ -190,10 +218,10 @@ def run(a):
                                     config=esmda.ESMDAConfig(n_iter=a.iter, seed=a.seed), **cathy_options)
         finally:
             esmda.esmda_update = plain
-        history = {p: np.array([np.ravel(simu.transform_parameters([PYCATHY_NAME[p]], param=h[j], back=True)[0])
-                                for h in res.param_history]) for j, p in enumerate(PLANTS)}
-        table = parameter_table(ens, a.method, times, a.iter, history)
-        table.loc[~res.valid[table['member']], PLANTS] = np.nan
+        history = {p: np.array([np.ravel(simu.transform_parameters([case.names[p]], param=h[j], back=True)[0])
+                                for h in res.param_history]) for j, p in enumerate(params)}
+        table = parameter_table(ens, a.method, times, a.iter, history, case.names)
+        table.loc[~res.valid[table['member']], params] = np.nan
         misfit = np.asarray(res.misfit_history).tolist()
     else:
         localisation.adaptive.register(c)
@@ -202,14 +230,14 @@ def run(a):
                                DA_type=filter_name, dict_parm_pert=ens, parallel=True,
                                config=DAConfig(analysis=AnalysisConfig(localisation_matrix=mask), **da_config),
                                **cathy_options)
-        table = parameter_table(ens, a.method, times, a.iter)
+        table = parameter_table(ens, a.method, times, a.iter, names=case.names)
         misfit = None
 
     table.to_csv(os.path.join(out, 'params.csv'), index=False, float_format='%.5f')
     save_states(simu, truth, grid, out)
-    last = table[table['update'] == table['update'].max()][PLANTS]
+    last = table[table['update'] == table['update'].max()][params]
     info = dict(vars(a), name=name, minutes=round((time.time() - started) / 60, 1), misfit=misfit,
-                members_left=int(last.notna().all(axis=1).sum()), truth=cfg.ZROOT_TRUE.tolist(),
+                members_left=int(last.notna().all(axis=1).sum()), truth=np.asarray(case.truth).tolist(),
                 mean=last.mean().round(4).tolist(), sd=last.std().round(4).tolist())
     with open(os.path.join(out, 'run.json'), 'w') as f:
         json.dump(info, f, indent=1)

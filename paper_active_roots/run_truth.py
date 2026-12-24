@@ -38,14 +38,14 @@ def print_rows(printed, times):
     return np.array([np.searchsorted(printed, t - 1e-3 * (1 + t / 1e4)) for t in times])
 
 
-def run_cathy(forcing='weekly', days=14, step_h=3, zroot=cfg.ZROOT_TRUE, name=None):
+def run_cathy(forcing='weekly', days=14, step_h=3, zroot=cfg.ZROOT_TRUE, name=None, build=line_model.build):
     """States of a CATHY run at every forcing step: dict with times, psi, sw and the grid."""
     from pyCATHY import cathy_tools
 
     out = os.path.join(cfg.DATA, 'truth')
     os.makedirs(out, exist_ok=True)
     simu = cathy_tools.CATHY(dirName=out, prj_name=name or truth_name(forcing, days, step_h), notebook=False)
-    line_model.build(simu, forcing, days, step_h, zroot)
+    build(simu, forcing, days, step_h, zroot)
     times = np.asarray(simu.atmbc['time'], float)
     simu.run_processor(IPRT1=2, TRAFLAG=0, verbose=False)
     psi, sw = simu.read_outputs('psi'), simu.read_outputs('sw')[0]

@@ -7,6 +7,7 @@
     python make_figures.py da <run> [<run>]     estimated depths of the runs, one row per run (figure 5)
     python make_figures.py states <run>         maps and time series of a filter run (figures 6 to 9)
     python make_figures.py benchmark            methods and localisation compared, stage 1 (figure 11)
+    python make_figures.py lift                 hydraulic lift on the agroforestry line (figure 12)
 
 <run> is a folder of DATA/da. Every line, colour and symbol is named in the legend of its own figure,
 and every figure through time has the forcing on top.
@@ -58,7 +59,8 @@ def top_legend(fig, handles, ncol=2):
 RAIN, ET = '#5b6b7b', '#b07d00'
 
 
-def forcing_panel(ax, forcing, days, step_h=3, surveys=None, shown=(), title='Forcing'):
+def forcing_panel(ax, forcing, days, step_h=3, surveys=None, shown=(), title='Forcing',
+                  demands=(cfg.ET_PLANT, cfg.ET_BARE)):
     """Forcing against time (days): rain (bars as wide as the rain lasts), ET demand, surveys and days shown."""
     times, rain, demand = line_model.forcing_series(forcing, days, step_h)
     t, step = times[:-1] / 86400, step_h / 24
@@ -68,7 +70,7 @@ def forcing_panel(ax, forcing, days, step_h=3, surveys=None, shown=(), title='Fo
     for d, mm, hours in zip(day, total, wet):
         if mm:
             ax.bar(hours[0], mm, width=len(hours) * step, align='edge', color=RAIN, lw=0)
-    for value, ls in ((cfg.ET_PLANT, '-'), (cfg.ET_BARE, (0, (2, 1.5)))):
+    for value, ls in zip(demands, ('-', (0, (2, 1.5)))):
         daily = [value * demand[:-1][t // 1 == d].sum() * step * 86400 for d in day]
         ax.step(np.r_[day, days], np.r_[daily, daily[-1]], where='post', color=ET, lw=2, ls=ls)
     top = 1.25 * max(total)
@@ -82,10 +84,10 @@ def forcing_panel(ax, forcing, days, step_h=3, surveys=None, shown=(), title='Fo
         ax.set_title(title, loc='left')
 
 
-def forcing_legend(surveys=True, shown=False):
+def forcing_legend(surveys=True, shown=False, demands=('the plants', 'bare soil')):
     out = [Patch(color=RAIN, label='rain, total of the day (bar width = duration)'),
-           Line2D([], [], color=ET, lw=2, label='ET demand of the plants'),
-           Line2D([], [], color=ET, lw=2, ls=(0, (2, 1.5)), label='ET demand of bare soil')]
+           Line2D([], [], color=ET, lw=2, label=f'ET demand of {demands[0]}'),
+           Line2D([], [], color=ET, lw=2, ls=(0, (2, 1.5)), label=f'ET demand of {demands[1]}')]
     if surveys:
         out.append(Line2D([], [], color=MUTED, marker='^', ls='', ms=6, label='ERT survey'))
     if shown:
@@ -390,6 +392,62 @@ def benchmark_figure(stage=1):
     save(fig, f'fig{10 + stage}_benchmark_stage{stage}.png')
 
 
+def lift_figure(days=(8, 17, 26), n_days=28, step_h=3):
+    """Figure 12: water moved by the lift during one night, and what it changes in the ERT data."""
+    import agroforestry as agro
+
+    agro.use()
+    truth, grid, _, times, rhoa = agro.twin(True, 'dawn', 'single', n_days, step_h)
+    none, _, _, _, rhoa_none = agro.twin(False, 'dawn', 'single', n_days, step_h)
+    per_day = 24 // step_h
+
+    def night(run, day):                                  # change of the water content from 21:00 to 06:00 (%)
+        a, b = (grid.section(run['sw'][k]) for k in (day * per_day - 1, day * per_day + 6 // step_h))
+        return 100 * cfg.POROSITY * (b - a)
+
+    fig = plt.figure(figsize=(13, 9.6), layout='constrained')
+    gs = fig.add_gridspec(3, 3, height_ratios=[0.6, 1.15, 0.95])
+    strip = fig.add_subplot(gs[0, :])
+    dawn = times / 86400
+    forcing_panel(strip, 'single', n_days, step_h, dawn, days, 'Forcing, by day of the run', (agro.ET_TREE, agro.ET_CROP))
+    strip.set_xticks(range(0, n_days + 1, 2))
+    limit = 0.6                                           # % of soil volume
+    for j, day in enumerate(days):
+        ax = fig.add_subplot(gs[1, j])
+        x, z = np.meshgrid(grid.x, grid.depth)
+        im = ax.pcolormesh(x, z, night(truth, day) - night(none, day), cmap=DIFFERENCE, vmin=-limit, vmax=limit,
+                           shading='gouraud', rasterized=True)
+        for tree in agro.TREE_X:
+            ax.plot(tree + agro.TREE_REACH * np.array([-1, -1, 1, 1]), agro.TRUTH['tree'] * np.array([0, 1, 1, 0]),
+                    color=TRUE, lw=1.6, ls='--')
+            ax.plot(tree + agro.TREE_HALF * np.array([-1, 1]), [0, 0], color=TRUE, lw=6, solid_capstyle='butt',
+                    clip_on=False)
+        ax.axhline(agro.TRUTH['crop'], color=INK, lw=1.2, ls=':')
+        ax.set(xlim=(0, 23.5), ylim=(3, 0), title=f'Night before day {day}, 06:00', xlabel='distance along the line (m)')
+        if j == 0:
+            ax.set_ylabel('depth (m)')
+        else:
+            ax.tick_params(labelleft=False)
+    fig.colorbar(im, ax=fig.axes[1:4], label='water added (blue) or taken (brown)\nby the lift (% of soil volume)',
+                 extend='both', pad=0.01)
+    ax = fig.add_subplot(gs[2, :])
+    effect = 100 * np.abs(rhoa / rhoa_none - 1)
+    for value, color, label in ((effect.max(1), '#0c2f5e', 'largest of all measurements'),
+                                (np.percentile(effect, 90, axis=1), BLUE, '10 % of the measurements are above'),
+                                (np.median(effect, axis=1), '#9ec5f4', 'median')):
+        ax.plot(dawn, value, color=color, lw=2.2, label=label)
+    ax.set(xlim=(0, n_days), ylim=(0, None), xlabel='day', ylabel='effect of the lift on\nthe ERT data at dawn (%)')
+    ax.set_xticks(range(0, n_days + 1, 2))
+    ax.grid(axis='y', alpha=0.25)
+    ax.legend(loc='upper left')
+    handles = forcing_legend(shown=True, demands=('the trees', 'the crop'))
+    handles[-1].set_label('nights shown below')
+    top_legend(fig, handles + [Line2D([], [], color=TRUE, lw=6, label='tree strip'),
+                               Line2D([], [], color=TRUE, lw=1.6, ls='--', label='zone reached by the tree roots'),
+                               Line2D([], [], color=INK, lw=1.2, ls=':', label='root depth of the crop')], ncol=3)
+    save(fig, 'fig12_hydraulic_lift.png')
+
+
 def maps_figure(run, get, days, cmap, label, name, limits, step, spread, survey):
     """Sections for some days (rows): truth, ensemble mean, their difference and the spread of the members.
 
@@ -502,7 +560,7 @@ def states_figures(name, days=(1, 3, 6, 13), depths=(0.10, 0.30, 0.60)):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('what', choices=['depth', 'twin', 'sensitivity', 'soils', 'da', 'states', 'benchmark'])
+    p.add_argument('what', choices=['depth', 'twin', 'sensitivity', 'soils', 'da', 'states', 'benchmark', 'lift'])
     p.add_argument('runs', nargs='*')
     a = p.parse_args()
     if a.what == 'depth':
@@ -515,6 +573,8 @@ if __name__ == '__main__':
         soil_noise_figure()
     elif a.what == 'benchmark':
         benchmark_figure()
+    elif a.what == 'lift':
+        lift_figure()
     elif a.what == 'da':
         da_figure(a.runs)
     else:

@@ -185,25 +185,9 @@ def test_linear_sd():
     assert linear_sd(np.array([[2.0, 0], [0, 4.0]]), 0.1) == pytest.approx([0.05, 0.025])
 
 
-@needs_cathy
-@pytest.mark.parametrize('method', ['enkf', 'esmda'])
-def test_members_with_the_true_parameters_reproduce_the_truth(method, tmp_path, monkeypatch):
-    """No spread around the true values and no noise: the predicted data must equal the surveys.
-
-    Fails if a survey is compared with the state of another time (the 6 h lag of the rhizotron EnKF runs), or
-    if the water state is not carried from one forcing window to the next before the first survey.
-    """
-    import run_da
-    import run_truth
+def spy_on_predictions(method, monkeypatch):
+    """List filled with the apparent resistivities predicted by the members during the next DA run."""
     from pyCATHY.DA import cathy_DA, esmda
-
-    monkeypatch.setattr(cfg, 'DATA', str(tmp_path))
-    monkeypatch.setattr(run_da, 'add_noise', lambda r, *options: r)
-    prior = run_da.scenario()
-    i = prior['per_name'].index('ZROOT')
-    prior['per_nom'][i] = prior['per_mean'][i] = line_model.zroot_per_class(cfg.ZROOT_TRUE)
-    prior['per_sigma'] = [1e-6, [0.0] * cfg.N_BARE + [1e-6] * cfg.N_PLANTS]
-    monkeypatch.setattr(run_da, 'scenario', lambda: prior)
 
     seen = []
     if method == 'enkf':
@@ -223,7 +207,29 @@ def test_members_with_the_true_parameters_reproduce_the_truth(method, tmp_path, 
                 return pred, ok
             return original(param, forward_spy, data, *args, **kw)
         monkeypatch.setattr(esmda, 'run_esmda', spy)
+    return seen
 
+
+@needs_cathy
+@pytest.mark.parametrize('method', ['enkf', 'esmda'])
+def test_members_with_the_true_parameters_reproduce_the_truth(method, tmp_path, monkeypatch):
+    """No spread around the true values and no noise: the predicted data must equal the surveys.
+
+    Fails if a survey is compared with the state of another time (the 6 h lag of the rhizotron EnKF runs), or
+    if the water state is not carried from one forcing window to the next before the first survey.
+    """
+    import run_da
+    import run_truth
+
+    monkeypatch.setattr(cfg, 'DATA', str(tmp_path))
+    monkeypatch.setattr(run_da, 'add_noise', lambda r, *options: r)
+    prior = run_da.scenario()
+    i = prior['per_name'].index('ZROOT')
+    prior['per_nom'][i] = prior['per_mean'][i] = line_model.zroot_per_class(cfg.ZROOT_TRUE)
+    prior['per_sigma'] = [1e-6, [0.0] * cfg.N_BARE + [1e-6] * cfg.N_PLANTS]
+    monkeypatch.setattr(run_da, 'scenario', lambda: prior)
+
+    seen = spy_on_predictions(method, monkeypatch)
     monkeypatch.chdir(tmp_path)
     a = run_da.parse(['-method', method, '-days', '2', '-stepH', '6', '-freqH', '24', '-nens', '3', '-iter', '1'])
     run_da.run(a)
@@ -248,3 +254,91 @@ def test_score_of_a_run():
     assert s.covered.tolist() == [True, False, True, True, True]
     assert s.first_update[0] == 1 and np.isnan(s.first_update[1]) and s.first_update[2] == 0
     assert s.error[1] == pytest.approx(0.10)
+
+
+# --- agroforestry line --------------------------------------------------------------------------------------
+@pytest.fixture
+def agro(monkeypatch):
+    """The agroforestry module with its geometry in use; the five-plant line is back after the test."""
+    import agroforestry
+
+    for name in ('OFFSET', 'DX', 'NX', 'BASE', 'LAYER_EDGES', 'N_ELEC', 'ELEC_SPACING', 'FWD_CELL'):
+        monkeypatch.setattr(cfg, name, getattr(cfg, name))
+    agroforestry.use()
+    return agroforestry
+
+
+def test_agroforestry_edge_nodes_and_data_mask(agro):
+    cells = agro.plant_map()[0]
+    x = np.arange(cfg.NX + 1) * cfg.DX - cfg.OFFSET
+    nodes = line_model.node_class(cells)
+    d = agro.tree_distance(x)
+    assert (nodes[d < agro.TREE_HALF - 1e-6] == agro.TREE).all()
+    assert (nodes[d > agro.TREE_REACH + 1e-6] == agro.CROP).all()
+    assert set(nodes) == {agro.CROP, agro.CROP_AND_TREE, agro.TREE}
+    assert agro.root_density(np.array([6.0, 6.9, 8.0, 9.0, 12.0])).tolist() == pytest.approx([1, 1, 0.5, 0, 0])
+    m = agro.data_mask([6.0, 8.0, 12.0], ['tree', 'crop', 'lift', 'ic'])
+    assert m.tolist() == [[1, 1, 0], [0, 1, 1], [1, 1, 0], [1, 1, 1]]
+
+
+@needs_cathy
+def test_lift_creates_no_water_and_moves_it_sideways(agro, tmp_path, monkeypatch):
+    """One day: rain in the morning, demand until 20:00. The water is counted from 21:00 to 06:00, with no flux."""
+    import run_truth
+
+    monkeypatch.setattr(cfg, 'DATA', str(tmp_path))
+    monkeypatch.setattr(cfg, 'PSI_INI', -20.0)            # dry soil: strong gradients after the rain
+    monkeypatch.setattr(cfg, 'DTMAX', 300.0)
+    monkeypatch.chdir(tmp_path)
+
+    def night(lift, name, build=agro.build):
+        values = dict(agro.TRUTH, lift=lift)
+        t = run_truth.run_cathy('single', 2, 3, list(values.values()), name,
+                                build=lambda simu, f, d, h, z: build(simu, f, d, h, dict(zip(agro.TRUTH, z))))
+        grid = line_model.Grid({'mesh3d_nodes': t['nodes'], 'mesh_tetra': t['tetra'], 'nnod': t['nnod']})
+        d = grid.depth
+        dz = np.r_[d[1] / 2, (d[2:] - d[:-2]) / 2, (d[-1] - d[-2]) / 2]
+        width = np.full(len(grid.x), cfg.DX) * np.r_[0.5, np.ones(len(grid.x) - 2), 0.5]
+        water = [cfg.POROSITY * grid.section(t['sw'][k]) * dz[:, None] * width * 1000 for k in (7, 10)]
+        return grid, water[1] - water[0], t['psi']
+
+    def standard(simu, forcing, days, step_h, values):    # CATHY without the add-on
+        feddes = line_model.feddes_rows([values['crop'], values['crop'], values['tree']])
+        return line_model.build(simu, forcing, days, step_h, plants=(agro.plant_map(), feddes, agro.surface_flux))
+
+    _, _, psi_standard = night(0.0, 'standard', standard)
+    grid, still, psi_zero = night(0.0, 'zero')
+    _, lifted, _ = night(20.0, 'lifted')
+    assert np.allclose(psi_zero, psi_standard)            # no conductance: the standard CATHY
+    moved = np.abs(lifted - still).sum() / 2
+    assert moved > 1.0                                    # litres per metre of line width
+    assert abs(lifted.sum() - still.sum()) < 0.02 * moved
+    reach = agro.tree_distance(grid.x) < agro.TREE_REACH
+    assert np.abs((lifted - still)[:, ~reach]).sum() < 0.02 * moved      # only where tree roots grow
+    columns = (lifted - still).sum(0)
+    assert np.abs(columns).max() > 1e-3 * moved           # some water goes from one column to another
+
+
+@needs_cathy
+@pytest.mark.parametrize('method', ['enkf', 'esmda'])
+def test_agroforestry_members_with_the_true_parameters_reproduce_the_truth(method, agro, tmp_path, monkeypatch):
+    """Tree depth, crop depth and conductance reach the CATHY files of the members (strong lift, dry soil)."""
+    import run_da
+
+    monkeypatch.setattr(cfg, 'DATA', str(tmp_path))
+    monkeypatch.setattr(cfg, 'PSI_INI', -20.0)
+    monkeypatch.setattr(cfg, 'PRIOR_PSI', (-20.0, 1e-6))
+    monkeypatch.setattr(agro, 'TRUTH', dict(agro.TRUTH, lift=20.0))
+    monkeypatch.setattr(agro, 'BOUNDS', dict(agro.BOUNDS, lift=(0.0, 100.0)))
+    monkeypatch.setattr(agro, 'PRIOR', {k: (v, 1e-6) for k, v in agro.TRUTH.items()})
+    monkeypatch.setattr(run_da, 'add_noise', lambda r, *options: r)
+    monkeypatch.chdir(tmp_path)
+    seen = spy_on_predictions(method, monkeypatch)
+    a = agro.parse(['-method', method, '-days', '2', '-nens', '3', '-iter', '1'])
+    agro.run(a)
+    _, _, _, times, rhoa = agro.twin(True, a.surveys, a.forcing, a.days, a.stepH)
+    pred = np.array(seen) if method == 'enkf' else seen[0].reshape(len(times), -1, 3)
+    assert pred.shape == (2, rhoa.shape[1], 3)
+    assert np.abs(pred / rhoa[:, :, None] - 1).max() < 0.01
+    without = agro.twin(False, a.surveys, a.forcing, a.days, a.stepH)[-1]
+    assert np.abs(without / rhoa - 1).max() > 0.03        # the test sees the lift

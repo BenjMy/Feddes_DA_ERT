@@ -37,8 +37,12 @@ def zroot_per_class(zroot):
 
 
 def feddes_table(zroot):
-    """Feddes parameters, one row per vegetation class (bare-soil classes first)."""
-    z = zroot_per_class(zroot)
+    """Feddes parameters of the line, one row per vegetation class (bare-soil classes first)."""
+    return feddes_rows(zroot_per_class(zroot))
+
+
+def feddes_rows(z):
+    """Feddes parameters, one row per root depth in `z`."""
     n = len(z)
     t = pd.DataFrame({'PCANA': [cfg.PCANA] * n, 'PCREF': [cfg.PCREF] * n, 'PCWLT': [cfg.PCWLT] * n,
                       'ZROOT': z, 'PZ': [cfg.PZ] * n, 'OMGC': [cfg.OMGC] * n}, index=np.arange(1, n + 1))
@@ -77,8 +81,12 @@ def surface_flux(node_x, rain, demand):
     return [r - et * d for r, d in zip(rain, demand)]
 
 
-def build(simu, forcing='weekly', days=14, step_h=3, zroot=cfg.ZROOT_TRUE):
-    """Write every CATHY input of the line in `simu` (a pyCATHY `CATHY` or `DA` object) and return its grid."""
+def build(simu, forcing='weekly', days=14, step_h=3, zroot=cfg.ZROOT_TRUE, plants=None):
+    """Write every CATHY input of the line in `simu` (a pyCATHY `CATHY` or `DA` object) and return its grid.
+
+    plants: (vegetation map, Feddes table, surface flux function) of another plant layout; default: the five plants.
+    """
+    veg, feddes, flux = plants or (plant_map(), feddes_table(zroot), surface_flux)
     n_layers = len(cfg.LAYER_EDGES) - 1
     dem = np.full((cfg.NY, cfg.NX), 1e-3)
     dem[-1, -1] = 0.99e-3                                 # outlet
@@ -87,7 +95,7 @@ def build(simu, forcing='weekly', days=14, step_h=3, zroot=cfg.ZROOT_TRUE):
     simu.update_veg_map(np.ones((cfg.NY, cfg.NX)))
     simu.update_zone(np.ones((cfg.NY, cfg.NX)))
     # the soil file must have one row per layer before the first run (the default one has 15 layers)
-    simu.update_soil(PMIN=-1e35, SPP_map=cfg.SOIL, FP_map=feddes_table([])[:1])
+    simu.update_soil(PMIN=-1e35, SPP_map=cfg.SOIL, FP_map=feddes[:1])
     simu.run_preprocessor(KeepOutlet=True, verbose=False)
     simu.update_parm()
     simu.run_processor(IPRT1=3, TRAFLAG=0, verbose=False)
@@ -96,13 +104,12 @@ def build(simu, forcing='weekly', days=14, step_h=3, zroot=cfg.ZROOT_TRUE):
 
     times, rain, demand = forcing_series(forcing, days, step_h)
     simu.update_ic(INDP=0, IPOND=0, pressure_head_ini=cfg.PSI_INI)
-    simu.update_atmbc(HSPATM=0, IETO=1, time=times.tolist(), netValue=surface_flux(grid.surface_x, rain, demand))
+    simu.update_atmbc(HSPATM=0, IETO=1, time=times.tolist(), netValue=flux(grid.surface_x, rain, demand))
     for no_flow in (simu.update_nansfdirbc, simu.update_nansfneubc, simu.update_sfbc):
         no_flow(no_flow=True, time=times.tolist())
-    veg = plant_map()
     simu.update_veg_map(veg, maxveg=int(veg.max()))
     simu.update_zone(np.ones((cfg.NY, cfg.NX)))
-    simu.update_soil(PMIN=-1e35, SPP_map=cfg.SOIL, FP_map=feddes_table(zroot))
+    simu.update_soil(PMIN=-1e35, SPP_map=cfg.SOIL, FP_map=feddes)
     simu.update_parm(TIMPRTi=times.tolist(), TMAX=float(times[-1]), IPRT1=2, VTKF=2,
                      DTMIN=cfg.DTMIN, DELTAT=1.0, DTMAX=cfg.DTMAX, TOLUNS=cfg.TOLUNS)
     return grid
