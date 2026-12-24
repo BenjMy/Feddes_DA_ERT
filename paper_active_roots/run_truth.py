@@ -29,6 +29,11 @@ def survey_times(days, freq_h):
     return np.arange(freq_h * 3600, days * 86400 + 1, freq_h * 3600)
 
 
+def print_rows(printed, times):
+    """Index of the CATHY output of each requested time: the first one printed at or after it."""
+    return np.array([np.searchsorted(printed, t - 1e-3 * (1 + t / 1e4)) for t in times])
+
+
 def run_cathy(forcing='weekly', days=14, step_h=3, zroot=cfg.ZROOT_TRUE, name=None):
     """States of a CATHY run at every forcing step: dict with times, psi, sw and the grid."""
     from pyCATHY import cathy_tools
@@ -41,8 +46,7 @@ def run_cathy(forcing='weekly', days=14, step_h=3, zroot=cfg.ZROOT_TRUE, name=No
     simu.run_processor(IPRT1=2, TRAFLAG=0, verbose=False)
     psi, sw = simu.read_outputs('psi'), simu.read_outputs('sw')[0]
     printed = np.asarray(psi.index, float)
-    # CATHY prints at the first time step after the requested time
-    rows = np.array([np.searchsorted(printed, t - 1e-3 * (1 + t / 1e4)) for t in times])
+    rows = print_rows(printed, times)
     if rows.max() >= len(printed) or np.any(printed[rows] - times > cfg.DTMAX + 1):
         raise RuntimeError(f'CATHY stopped early or printed too late: last print {printed[-1]:.0f} s of {times[-1]:.0f} s')
     return {'times': times, 'psi': psi.values[rows], 'sw': sw.values[rows], 'nodes': simu.grid3d['mesh3d_nodes'],
@@ -56,6 +60,22 @@ def load(forcing='weekly', days=14, step_h=3):
         np.savez_compressed(path, **run_cathy(forcing, days, step_h))
     t = dict(np.load(path))
     return t, line_model.Grid({'mesh3d_nodes': t['nodes'], 'mesh_tetra': t['tetra'], 'nnod': t['nnod']})
+
+
+def actual_et(forcing='weekly', days=14, step_h=3):
+    """Actual ET (mm/day) written by CATHY (fort.777), as (forcing steps, x), averaged across the line."""
+    truth, grid = load(forcing, days, step_h)
+    n = int(truth['nnod'])
+    printed, rows = [], []
+    with open(os.path.join(folder(forcing, days, step_h), 'fort.777')) as f:
+        for line in f:
+            if 'NSTEP' in line:
+                printed.append(float(line.split()[1]))
+            elif 'SURFACE' not in line and line.strip():
+                rows.append(line.split()[-1])
+    et = np.array(rows, float).reshape(len(printed), n)[print_rows(printed, truth['times'])] * 8.64e7
+    column = np.searchsorted(grid.x, grid.surface_x.round(3))
+    return np.array([np.bincount(column, e) / np.bincount(column) for e in et])
 
 
 def _simulate(args):

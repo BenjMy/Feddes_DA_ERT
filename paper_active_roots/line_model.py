@@ -11,16 +11,34 @@ def cell_x():
 
 
 def plant_map():
-    """Vegetation class of each cell (NY, NX): 1 = bare soil, 2 to 6 = plants 1 to 5."""
+    """Vegetation class of each cell (NY, NX): 1 = bare soil, 6 to 10 = plants 1 to 5.
+
+    CATHY gives a node the integer part of the mean class of the cells around it. With plants 2 to 6, an edge
+    node of plant 5 would get (1 + 6) / 2 = 3, the root depth of plant 2. Here every edge falls in the classes 1
+    to 5, which are all bare soil. The first cells of the line hold the classes 2 to 5, because pyCATHY writes
+    blocks of any missing class over the map.
+    """
     veg = np.ones((cfg.NY, cfg.NX), int)
+    veg[:, :cfg.N_BARE] = np.arange(cfg.N_BARE) + 1
     for i, x in enumerate(cfg.PLANT_X):
-        veg[:, np.abs(cell_x() - x) < cfg.PLANT_WIDTH / 2] = i + 2
+        veg[:, np.abs(cell_x() - x) < cfg.PLANT_WIDTH / 2] = cfg.N_BARE + i + 1
     return veg
 
 
+def node_class(cells):
+    """Vegetation class CATHY gives to the nodes along the line (NX + 1), from the class of the cells (NX)."""
+    left, right = np.r_[cells[0], cells], np.r_[cells, cells[-1]]
+    return (left + right) // 2
+
+
+def zroot_per_class(zroot):
+    """Root depth of every vegetation class: the bare-soil classes, then the plants."""
+    return [cfg.ZROOT_BARE] * cfg.N_BARE + np.asarray(zroot, float).tolist()
+
+
 def feddes_table(zroot):
-    """Feddes parameters, one row per vegetation class (bare soil first)."""
-    z = np.r_[cfg.ZROOT_BARE, np.asarray(zroot, float)].tolist()
+    """Feddes parameters, one row per vegetation class (bare-soil classes first)."""
+    z = zroot_per_class(zroot)
     n = len(z)
     t = pd.DataFrame({'PCANA': [cfg.PCANA] * n, 'PCREF': [cfg.PCREF] * n, 'PCWLT': [cfg.PCWLT] * n,
                       'ZROOT': z, 'PZ': [cfg.PZ] * n, 'OMGC': [cfg.OMGC] * n}, index=np.arange(1, n + 1))
@@ -54,7 +72,7 @@ def forcing_series(name, days, step_h):
 
 def surface_flux(node_x, rain, demand):
     """Net flux (m/s, + = rain) at the surface nodes for every forcing step: list of arrays."""
-    planted = (np.abs(node_x[:, None] - cfg.PLANT_X) <= cfg.PLANT_WIDTH / 2 + 1e-6).any(1)
+    planted = (np.abs(node_x[:, None] - cfg.PLANT_X) < cfg.PLANT_WIDTH / 2 - 1e-6).any(1)
     et = np.where(planted, cfg.ET_PLANT, cfg.ET_BARE) * 1e-3
     return [r - et * d for r, d in zip(rain, demand)]
 
@@ -69,7 +87,7 @@ def build(simu, forcing='weekly', days=14, step_h=3, zroot=cfg.ZROOT_TRUE):
     simu.update_veg_map(np.ones((cfg.NY, cfg.NX)))
     simu.update_zone(np.ones((cfg.NY, cfg.NX)))
     # the soil file must have one row per layer before the first run (the default one has 15 layers)
-    simu.update_soil(PMIN=-1e35, SPP_map=cfg.SOIL, FP_map=feddes_table([]))
+    simu.update_soil(PMIN=-1e35, SPP_map=cfg.SOIL, FP_map=feddes_table([])[:1])
     simu.run_preprocessor(KeepOutlet=True, verbose=False)
     simu.update_parm()
     simu.run_processor(IPRT1=3, TRAFLAG=0, verbose=False)
@@ -115,5 +133,5 @@ class Grid:
         return out / self._count
 
     def plant_columns(self, plant):
-        """Column indices of a plant (0 to 4)."""
-        return np.flatnonzero(np.abs(self.x - cfg.PLANT_X[plant]) <= cfg.PLANT_WIDTH / 2 + 1e-6)
+        """Column indices of a plant (0 to 4), without its two edges, which are bare soil (see plant_map)."""
+        return np.flatnonzero(np.abs(self.x - cfg.PLANT_X[plant]) < cfg.PLANT_WIDTH / 2 - 1e-6)

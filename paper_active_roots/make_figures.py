@@ -18,6 +18,7 @@ from matplotlib.colors import LinearSegmentedColormap
 
 import active_depth
 import config as cfg
+import line_model
 
 INK, MUTED, TRUE = '#222222', '#666666', '#d9480f'
 WATER = LinearSegmentedColormap.from_list('water', ['#eef4fb', '#a9c9ec', '#5a95d6', '#2a62a8', '#0f2f5c'])
@@ -51,13 +52,23 @@ def section_axes(ax, last, first, ylabel='depth (m)'):
         ax.set_xlabel('distance along the line (m)')
 
 
-def uptake_section(grid, psi_section, zroot=cfg.ZROOT_TRUE, demand=cfg.ET_PLANT):
-    """Uptake (% of volume per day) for a daily demand in mm, and z90 at the centre of each plant."""
-    q, z90 = np.zeros_like(psi_section), []
+def uptake_section(grid, truth, day, forcing='weekly', step_h=3, zroot=cfg.ZROOT_TRUE):
+    """Uptake during a day (% of volume; day 1 = first 24 h) and z90 at the centre of each plant.
+
+    CATHY only writes the uptake summed over depth. The profile is computed with the same formula (etran.f) from
+    the pressure heads and the demand of every forcing step, and summed over the day.
+    """
+    times, _, demand = line_model.forcing_series(forcing, int(truth['times'][-1] // 86400), step_h)
+    steps = np.flatnonzero((times >= (day - 1) * 86400) & (times < day * 86400))
+    psi = [grid.section(truth['psi'][k]) for k in steps]
+    q, z90 = np.zeros_like(psi[0]), []
+    dz = active_depth.node_thickness(grid.depth)
     for i, z in enumerate(zroot):
         for j in grid.plant_columns(i):
-            q[:, j] = 100 * active_depth.uptake_profile(grid.depth, psi_section[:, j], z, demand * 1e-3)
-        z90.append(active_depth.active_depth(grid.depth, psi_section[:, np.argmin(np.abs(grid.x - cfg.PLANT_X[i]))], z))
+            q[:, j] = sum(100 * active_depth.uptake_profile(grid.depth, p[:, j], z,
+                                                            cfg.ET_PLANT * 1e-3 * demand[k] * step_h * 3600)
+                          for k, p in zip(steps, psi))
+        z90.append(active_depth.depth_of_fraction(grid.depth, q[:, np.argmin(np.abs(grid.x - cfg.PLANT_X[i]))] * dz))
     return q, z90
 
 
@@ -70,7 +81,7 @@ def twin_figures(days=(1, 3, 6, 13)):
     title = {d: f'day {d}' + (f', {d - 7} days after the second rain' if d > 7 else ' after the first rain') for d in days}
 
     fig, axes = plt.subplots(len(days), 2, figsize=(9.6, 7.6), sharex=True, sharey=True, layout='constrained')
-    parts = {d: uptake_section(grid, grid.section(truth['psi'][row[d]])) for d in days}
+    parts = {d: uptake_section(grid, truth, d) for d in days}
     top = max(np.percentile(q[q > 0], 98) for q, _ in parts.values())
     for k, d in enumerate(days):
         left, right = axes[k]

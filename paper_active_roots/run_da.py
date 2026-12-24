@@ -22,7 +22,9 @@ import run_truth
 from line_ert import add_noise, quadrupole_centres
 
 METHODS = ('enkf', 'esmda', 'pf', 'open')
-PLANTS = [f'ZROOT{i + 1}' for i in range(cfg.N_PLANTS)]  # ZROOT0 is the bare soil, fixed
+PLANTS = [f'ZROOT{i + 1}' for i in range(cfg.N_PLANTS)]
+# pyCATHY numbers ZROOT by vegetation class from 0, and the bare-soil classes come first (fixed root depth)
+PYCATHY_NAME = {p: f'ZROOT{cfg.N_BARE + i}' for i, p in enumerate(PLANTS)}
 LOC_C = 3.0                                              # correlation threshold: best of 1 and 3 in the rhizotron
 
 
@@ -52,14 +54,14 @@ def run_name(a):
 
 
 def scenario():
-    """Prior in the pyCATHY scenario format; one ZROOT per vegetation class, bare soil first with no spread."""
+    """Prior in the pyCATHY scenario format; one ZROOT per vegetation class, no spread for the bare soil."""
     mean, sd = cfg.PRIOR_ZROOT
-    z_mean = [cfg.ZROOT_BARE] + [mean] * cfg.N_PLANTS
+    z_mean = line_model.zroot_per_class([mean] * cfg.N_PLANTS)
     bounds = {'min': cfg.ZROOT_BOUNDS['min'] * 0.99, 'max': cfg.ZROOT_BOUNDS['max']}
     return {'per_type': [None, None], 'per_name': ['ic', 'ZROOT'],
             'per_nom': [cfg.PRIOR_PSI[0], z_mean], 'per_mean': [cfg.PRIOR_PSI[0], z_mean],
-            'per_sigma': [cfg.PRIOR_PSI[1], [0.0] + [sd] * cfg.N_PLANTS],
-            'per_bounds': [None, [bounds] * (cfg.N_PLANTS + 1)],
+            'per_sigma': [cfg.PRIOR_PSI[1], [0.0] * cfg.N_BARE + [sd] * cfg.N_PLANTS],
+            'per_bounds': [None, [bounds] * len(z_mean)],
             'sampling_type': ['normal', 'normal'], 'transf_type': [None, 'log-ratio'],
             'listUpdateParm': ['St. var.']}
 
@@ -105,9 +107,9 @@ def parameter_table(ens, method, times, n_iter, history=None):
     label = update_times(method, times, n_iter)
     if history is None:
         n_up = len(label)
-        history = {p: np.array([np.ravel(ens[p]['ini_perturbation'])] +
-                               [np.ravel(ens[p].get(f'update_nb{k}', np.full(len(np.ravel(ens[p]['ini_perturbation'])),
-                                                                          np.nan))) for k in range(1, n_up)])
+        missing = np.full(np.size(ens[PYCATHY_NAME[PLANTS[0]]]['ini_perturbation']), np.nan)
+        history = {p: np.array([np.ravel(ens[PYCATHY_NAME[p]]['ini_perturbation'])] +
+                               [np.ravel(ens[PYCATHY_NAME[p]].get(f'update_nb{k}', missing)) for k in range(1, n_up)])
                    for p in PLANTS}
     n_up, n_ens = history[PLANTS[0]].shape
     return pd.DataFrame({'update': np.repeat(label[:n_up], n_ens), 'member': np.tile(np.arange(n_ens), n_up),
@@ -154,9 +156,10 @@ def run(a):
     ens = sample_prior(simu, a.nens, a.seed)
     simu.set_Archie_parm(porosity=[cfg.POROSITY], **cfg.ARCHIE)
 
-    names = PLANTS + (['ic'] if a.method == 'esmda' else [])   # the filters correct the state, ES-MDA its start
+    extra = ['ic'] if a.method == 'esmda' else []
+    names = [PYCATHY_NAME[p] for p in PLANTS] + extra     # the filters correct the state, ES-MDA its start
     c = LOC_C if a.loc == 'covariance' else 0.0
-    mask = localisation.plant_data_mask(quadrupole_centres(line.scheme), names) if a.loc == 'exclusion' else None
+    mask = localisation.plant_data_mask(quadrupole_centres(line.scheme), PLANTS + extra) if a.loc == 'exclusion' else None
     da_config = dict(seed=a.seed, threshold_rejected=80, use_log_transformed_obs=True, psi_bounds=cfg.PSI_BOUNDS,
                      cleanup_vtk='all')
     cathy_options = dict(TRAFLAG=0, DTMIN=cfg.DTMIN, DELTAT=1.0, DTMAX=cfg.DTMAX)
@@ -172,7 +175,7 @@ def run(a):
                                     config=esmda.ESMDAConfig(n_iter=a.iter, seed=a.seed), **cathy_options)
         finally:
             esmda.esmda_update = plain
-        history = {p: np.array([np.ravel(simu.transform_parameters([p], param=h[j], back=True)[0])
+        history = {p: np.array([np.ravel(simu.transform_parameters([PYCATHY_NAME[p]], param=h[j], back=True)[0])
                                 for h in res.param_history]) for j, p in enumerate(PLANTS)}
         table = parameter_table(ens, a.method, times, a.iter, history)
         table.loc[~res.valid[table['member']], PLANTS] = np.nan

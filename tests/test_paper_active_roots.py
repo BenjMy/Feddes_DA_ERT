@@ -52,8 +52,10 @@ def test_uptake_sums_to_the_demand_and_dry_topsoil_deepens_z90():
 
 def test_plants_do_not_touch_and_have_ten_cells():
     veg = line_model.plant_map()[0]
-    assert np.bincount(veg)[2:].tolist() == [10] * cfg.N_PLANTS
+    assert np.bincount(veg)[cfg.N_BARE + 1:].tolist() == [10] * cfg.N_PLANTS
+    veg = veg[cfg.N_BARE:]
     assert np.all((np.diff(veg) == 0) | (veg[1:] == 1) | (veg[:-1] == 1))
+    assert set(line_model.plant_map().ravel()) == set(range(1, cfg.N_BARE + cfg.N_PLANTS + 1))
 
 
 @pytest.mark.parametrize('name', list(cfg.FORCINGS))
@@ -91,6 +93,37 @@ def test_mapping_puts_cathy_values_at_the_right_place(tmp_path):
     inside = (cells[:, 0] > 0) & (cells[:, 0] < 9.4) & (cells[:, 1] > -1.8)
     got = line.resistivity(sat)[inside]
     assert got == pytest.approx(100 + 5 * cells[inside, 0] - 20 * cells[inside, 1], rel=2e-3)
+
+
+def test_edge_nodes_do_not_get_the_roots_of_another_plant():
+    z = np.array(line_model.zroot_per_class(cfg.ZROOT_TRUE))
+    nodes = z[line_model.node_class(line_model.plant_map()[0]) - 1]
+    x = np.arange(cfg.NX + 1) * cfg.DX - cfg.OFFSET
+    for xp, zp in zip(cfg.PLANT_X, cfg.ZROOT_TRUE):
+        d = np.abs(x - xp)
+        assert np.all(nodes[d < cfg.PLANT_WIDTH / 2 - 1e-6] == zp)
+        assert np.all(nodes[np.isclose(d, cfg.PLANT_WIDTH / 2)] == cfg.ZROOT_BARE)
+
+
+@needs_cathy
+def test_uptake_formula_gives_the_et_of_cathy(tmp_path, monkeypatch):
+    """The uptake drawn in the figures, summed over depth, equals the actual ET that CATHY writes."""
+    import active_depth
+    import run_truth
+
+    monkeypatch.setattr(cfg, 'DATA', str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    truth, grid = run_truth.load('weekly', 4, 3)
+    et = run_truth.actual_et('weekly', 4, 3)
+    times, _, demand = line_model.forcing_series('weekly', 4, 3)
+    dz = active_depth.node_thickness(grid.depth)
+    k = np.flatnonzero((times > 86400) & (demand > 0))    # after the first day: no fast infiltration in a time step
+    for i, z in enumerate(cfg.ZROOT_TRUE):
+        cols = grid.plant_columns(i)
+        ours = [np.mean([np.sum(active_depth.uptake_profile(grid.depth, grid.section(truth['psi'][s])[:, j], z,
+                                                            cfg.ET_PLANT * demand[s] * 86400) * dz) for j in cols])
+                for s in k]
+        assert et[np.ix_(k, cols)].mean(1) == pytest.approx(ours, rel=0.01)
 
 
 def test_exclusion_mask():
@@ -137,8 +170,8 @@ def test_members_with_the_true_parameters_reproduce_the_truth(method, tmp_path, 
     monkeypatch.setattr(run_da, 'add_noise', lambda r, seed, t: r)
     prior = run_da.scenario()
     i = prior['per_name'].index('ZROOT')
-    prior['per_nom'][i] = prior['per_mean'][i] = [cfg.ZROOT_BARE] + cfg.ZROOT_TRUE.tolist()
-    prior['per_sigma'] = [1e-6, [0.0] + [1e-6] * cfg.N_PLANTS]
+    prior['per_nom'][i] = prior['per_mean'][i] = line_model.zroot_per_class(cfg.ZROOT_TRUE)
+    prior['per_sigma'] = [1e-6, [0.0] * cfg.N_BARE + [1e-6] * cfg.N_PLANTS]
     monkeypatch.setattr(run_da, 'scenario', lambda: prior)
 
     seen = []

@@ -18,6 +18,7 @@ PLANT_WIDTH = 1.0
 ZROOT_TRUE = np.array([0.35, 0.70, 0.20, 0.90, 0.50])    # shuffled: the position does not give the depth away
 ZROOT_BARE = 0.05                                        # bare soil: evaporation from the top layers only
 N_PLANTS = len(PLANT_X)
+N_BARE = N_PLANTS                                        # bare-soil vegetation classes, see line_model.plant_map
 
 # --- CATHY grid -------------------------------------------------------------------------------------------
 OFFSET = 0.30

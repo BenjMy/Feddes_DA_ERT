@@ -37,7 +37,12 @@ def uptake_profile(depth, psi, zroot, demand):
 
 def active_depth(depth, psi, zroot, fraction=0.90):
     """Depth above which `fraction` of the uptake occurs (nan without uptake)."""
-    c = np.cumsum(uptake_profile(depth, psi, zroot, 1.0) * node_thickness(depth))
+    return depth_of_fraction(depth, uptake_profile(depth, psi, zroot, 1.0) * node_thickness(depth), fraction)
+
+
+def depth_of_fraction(depth, uptake, fraction=0.90):
+    """Depth above which `fraction` of the uptake per node occurs (nan without uptake)."""
+    c = np.cumsum(uptake)
     if c[-1] <= 0:
         return np.nan
     return float(np.interp(fraction * c[-1], np.r_[0, c], np.r_[0, np.asarray(depth, float)]))
