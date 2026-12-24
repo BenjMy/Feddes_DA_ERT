@@ -1,0 +1,95 @@
+"""Twin model: run CATHY with the true root depths and simulate the ERT surveys.
+
+    python run_truth.py -forcing weekly -days 14 -stepH 3 -freqH 24
+
+Writes DATA/truth/<name>/truth.npz (pressure head and saturation at every forcing step) and
+rhoa_<hours>h.npy (noise-free apparent resistivity) for every survey. Both are kept and reused.
+"""
+import argparse
+import os
+from concurrent.futures import ProcessPoolExecutor
+
+import numpy as np
+
+import config as cfg
+import line_model
+from line_ert import LineERT
+
+
+def truth_name(forcing, days, step_h):
+    return f'{forcing}_{days}d_step{step_h}h'
+
+
+def folder(forcing, days, step_h):
+    return os.path.join(cfg.DATA, 'truth', truth_name(forcing, days, step_h))
+
+
+def survey_times(days, freq_h):
+    """Survey times (s): every freq_h hours, never at t = 0 (the filters analyse at the end of a window)."""
+    return np.arange(freq_h * 3600, days * 86400 + 1, freq_h * 3600)
+
+
+def run_cathy(forcing='weekly', days=14, step_h=3, zroot=cfg.ZROOT_TRUE, name=None):
+    """States of a CATHY run at every forcing step: dict with times, psi, sw and the grid."""
+    from pyCATHY import cathy_tools
+
+    out = os.path.join(cfg.DATA, 'truth')
+    os.makedirs(out, exist_ok=True)
+    simu = cathy_tools.CATHY(dirName=out, prj_name=name or truth_name(forcing, days, step_h), notebook=False)
+    line_model.build(simu, forcing, days, step_h, zroot)
+    times = np.asarray(simu.atmbc['time'], float)
+    simu.run_processor(IPRT1=2, TRAFLAG=0, verbose=False)
+    psi, sw = simu.read_outputs('psi'), simu.read_outputs('sw')[0]
+    printed = np.asarray(psi.index, float)
+    # CATHY prints at the first time step after the requested time
+    rows = np.array([np.searchsorted(printed, t - 1e-3 * (1 + t / 1e4)) for t in times])
+    if rows.max() >= len(printed) or np.any(printed[rows] - times > cfg.DTMAX + 1):
+        raise RuntimeError(f'CATHY stopped early or printed too late: last print {printed[-1]:.0f} s of {times[-1]:.0f} s')
+    return {'times': times, 'psi': psi.values[rows], 'sw': sw.values[rows], 'nodes': simu.grid3d['mesh3d_nodes'],
+            'tetra': simu.grid3d['mesh_tetra'], 'nnod': simu.grid3d['nnod'], 'zroot': np.asarray(zroot, float)}
+
+
+def load(forcing='weekly', days=14, step_h=3):
+    """(truth dict, Grid), running CATHY if the truth does not exist yet."""
+    path = os.path.join(folder(forcing, days, step_h), 'truth.npz')
+    if not os.path.exists(path):
+        np.savez_compressed(path, **run_cathy(forcing, days, step_h))
+    t = dict(np.load(path))
+    return t, line_model.Grid({'mesh3d_nodes': t['nodes'], 'mesh_tetra': t['tetra'], 'nnod': t['nnod']})
+
+
+def _simulate(args):
+    line, saturation, path = args
+    np.save(path, line.simulate(saturation))
+
+
+def surveys(truth, line, times, where, workers=None):
+    """Noise-free apparent resistivity (n_times, n_quadrupoles); missing surveys are simulated in parallel."""
+    paths = [os.path.join(where, f'rhoa_{int(t) // 3600:04d}h.npy') for t in times]
+    todo = [(line, truth['sw'][np.flatnonzero(truth['times'] == t)[0]], p)
+            for t, p in zip(times, paths) if not os.path.exists(p)]
+    if todo:
+        with ProcessPoolExecutor(workers or os.cpu_count()) as pool:
+            list(pool.map(_simulate, todo))
+    return np.array([np.load(p) for p in paths])
+
+
+def twin(forcing='weekly', days=14, step_h=3, freq_h=24):
+    """Everything a DA run needs: truth, grid, ERT line, survey times and noise-free data."""
+    truth, grid = load(forcing, days, step_h)
+    where = folder(forcing, days, step_h)
+    line = LineERT(os.path.join(where, 'ert'), grid)
+    times = survey_times(days, freq_h)
+    return truth, grid, line, times, surveys(truth, line, times, where)
+
+
+if __name__ == '__main__':
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('-forcing', default='weekly', choices=list(cfg.FORCINGS))
+    p.add_argument('-days', type=int, default=14)
+    p.add_argument('-stepH', type=int, default=3)
+    p.add_argument('-freqH', type=int, default=24)
+    a = p.parse_args()
+    truth, _, _, times, rhoa = twin(a.forcing, a.days, a.stepH, a.freqH)
+    print(f'{len(truth["times"])} states, {len(times)} surveys of {rhoa.shape[1]} data, '
+          f'ECa {1000 / rhoa.max():.1f} to {1000 / rhoa.min():.1f} mS/m')

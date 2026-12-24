@@ -1,0 +1,218 @@
+"""One assimilation run on the 2D line: estimate the root depth of the five plants.
+
+    python run_da.py -method enkf  -loc covariance -freqH 24 -seed 1
+    python run_da.py -method esmda -loc exclusion  -iter 4
+
+Every plant starts from the same prior (config.PRIOR_ZROOT). Results go to DATA/da/<name>/:
+params.csv (every member at every update), states.npz (last forecast, ensemble mean and sd) and run.json.
+"""
+import argparse
+import json
+import os
+import shutil
+import time
+
+import numpy as np
+import pandas as pd
+
+import config as cfg
+import line_model
+import localisation
+import run_truth
+from line_ert import add_noise, quadrupole_centres
+
+METHODS = ('enkf', 'esmda', 'pf', 'open')
+PLANTS = [f'ZROOT{i + 1}' for i in range(cfg.N_PLANTS)]  # ZROOT0 is the bare soil, fixed
+LOC_C = 3.0                                              # correlation threshold: best of 1 and 3 in the rhizotron
+
+
+def parse(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('-method', default='enkf', choices=METHODS)
+    p.add_argument('-loc', default='none', choices=localisation.KINDS)
+    p.add_argument('-forcing', default='weekly', choices=list(cfg.FORCINGS))
+    p.add_argument('-days', type=int, default=14)
+    p.add_argument('-stepH', type=int, default=3, help='forcing step (h); must divide the survey interval')
+    p.add_argument('-freqH', type=int, default=24, help='hours between two surveys')
+    p.add_argument('-nens', type=int, default=32)
+    p.add_argument('-iter', type=int, default=4, help='ES-MDA iterations')
+    p.add_argument('-seed', type=int, default=1, help='prior, filter and data noise')
+    p.add_argument('-keep', action='store_true', help='keep the CATHY folders of the members')
+    a = p.parse_args(argv)
+    if a.freqH % a.stepH:
+        p.error('-freqH must be a multiple of -stepH')
+    if a.loc != 'none' and a.method not in ('enkf', 'esmda'):
+        p.error('-loc applies to enkf and esmda only')
+    return a
+
+
+def run_name(a):
+    it = f'{a.iter}' if a.method == 'esmda' else ''
+    return f'{a.method}{it}_{a.loc}_{a.forcing}_{a.days}d_step{a.stepH}h_every{a.freqH}h_N{a.nens}_s{a.seed}'
+
+
+def scenario():
+    """Prior in the pyCATHY scenario format; one ZROOT per vegetation class, bare soil first with no spread."""
+    mean, sd = cfg.PRIOR_ZROOT
+    z_mean = [cfg.ZROOT_BARE] + [mean] * cfg.N_PLANTS
+    bounds = {'min': cfg.ZROOT_BOUNDS['min'] * 0.99, 'max': cfg.ZROOT_BOUNDS['max']}
+    return {'per_type': [None, None], 'per_name': ['ic', 'ZROOT'],
+            'per_nom': [cfg.PRIOR_PSI[0], z_mean], 'per_mean': [cfg.PRIOR_PSI[0], z_mean],
+            'per_sigma': [cfg.PRIOR_PSI[1], [0.0] + [sd] * cfg.N_PLANTS],
+            'per_bounds': [None, [bounds] * (cfg.N_PLANTS + 1)],
+            'sampling_type': ['normal', 'normal'], 'transf_type': [None, 'log-ratio'],
+            'listUpdateParm': ['St. var.']}
+
+
+def sample_prior(simu, nens, seed):
+    """Prior ensemble (pyCATHY perturbation dictionary)."""
+    from pyCATHY.DA import perturbate
+
+    np.random.seed(seed)
+    ens = {}
+    for p in perturbate.perturbate(simu, scenario(), nens):
+        ens = perturbate.perturbate_parm(ens, parm=p, type_parm=p['type_parm'], mean=p['mean'], sd=p['sd'],
+                                         sampling_type=p['sampling_type'], ensemble_size=nens,
+                                         per_type=p['per_type'], savefig=False)
+    return ens
+
+
+def observations(line, times, rhoa, seed, folder, open_loop=False):
+    """pyCATHY observations of the surveys, in time order, with their noise."""
+    from pyCATHY.DA.observations import read_observations
+
+    meta = line.meta()
+    err = cfg.NOISE_PCT
+    if open_loop:                                         # a huge error leaves the ensemble unchanged
+        err = 1e30
+        meta.pop('data_err_unit')
+    obs = {}
+    for t, r in zip(times, rhoa):
+        path = os.path.join(folder, f'survey_{int(t) // 3600:04d}h.data')
+        line.data(add_noise(r, seed, t)).save(path, 'a b m n k r rhoa err valid')
+        obs = read_observations(obs, path, data_type='ERT', data_err=err, tA=float(t), obs_cov_type='data_err',
+                                meta=meta, fwdNoiseLevel=0)
+    return obs
+
+
+def update_times(method, times, n_iter):
+    """Label of every row of params.csv: day of the update (filters) or iteration (ES-MDA); 0 = prior."""
+    return np.arange(n_iter + 1) if method == 'esmda' else np.r_[0, np.asarray(times) / 86400]
+
+
+def parameter_table(ens, method, times, n_iter, history=None):
+    """Long table update, member, one column per plant."""
+    label = update_times(method, times, n_iter)
+    if history is None:
+        n_up = len(label)
+        history = {p: np.array([np.ravel(ens[p]['ini_perturbation'])] +
+                               [np.ravel(ens[p].get(f'update_nb{k}', np.full(len(np.ravel(ens[p]['ini_perturbation'])),
+                                                                          np.nan))) for k in range(1, n_up)])
+                   for p in PLANTS}
+    n_up, n_ens = history[PLANTS[0]].shape
+    return pd.DataFrame({'update': np.repeat(label[:n_up], n_ens), 'member': np.tile(np.arange(n_ens), n_up),
+                         **{p: history[p].ravel() for p in PLANTS}})
+
+
+def line_da_class():
+    """pyCATHY's DA class, with the water state carried over the windows that precede the first survey.
+
+    pyCATHY (main, Dec 2026) writes the state of a window as the start of the next one only after the first
+    analysis: until then every forcing window restarts from the prior initial condition, so the rain and uptake
+    before the first survey are lost.
+    """
+    from pyCATHY.DA import cathy_DA
+
+    class LineDA(cathy_DA.DA):
+        def _update_states_from_analysis(self, list_parm2update, cycle_nb, analysis):
+            if cycle_nb == 0 and analysis is not None and len(analysis):
+                cycle_nb = 1
+            super()._update_states_from_analysis(list_parm2update, cycle_nb, analysis)
+
+    return LineDA
+
+
+def run(a):
+    from pyCATHY.DA import cathy_DA, esmda, esmda_cathy
+    from pyCATHY.DA.analysis import AnalysisConfig, DAConfig
+    from pyCATHY.DA.observations import make_data_cov
+
+    cathy_DA.RESERVED_CPUS = 0                            # pyCATHY keeps 5 CPUs free by default: 1 worker on 4 CPUs
+    name = run_name(a)
+    out = os.path.join(cfg.DATA, 'da', name)
+    os.makedirs(out, exist_ok=True)
+    truth, _, line, times, rhoa = run_truth.twin(a.forcing, a.days, a.stepH, a.freqH)
+
+    started = time.time()
+    projects = os.path.join(cfg.DATA, 'projects')
+    shutil.rmtree(os.path.join(projects, name), ignore_errors=True)   # members of an interrupted run
+    simu = line_da_class()(dirName=projects, prj_name=name, notebook=False)
+    grid = line_model.build(simu, a.forcing, a.days, a.stepH, zroot=[cfg.PRIOR_ZROOT[0]] * cfg.N_PLANTS)
+    simu.create_mesh_vtk()
+    obs = observations(line, times, rhoa, a.seed, out, open_loop=a.method == 'open')
+    make_data_cov(simu, obs, list_assimilated_obs='all', diagonal=True)
+    ens = sample_prior(simu, a.nens, a.seed)
+    simu.set_Archie_parm(porosity=[cfg.POROSITY], **cfg.ARCHIE)
+
+    names = PLANTS + (['ic'] if a.method == 'esmda' else [])   # the filters correct the state, ES-MDA its start
+    c = LOC_C if a.loc == 'covariance' else 0.0
+    mask = localisation.plant_data_mask(quadrupole_centres(line.scheme), names) if a.loc == 'exclusion' else None
+    da_config = dict(seed=a.seed, threshold_rejected=80, use_log_transformed_obs=True, psi_bounds=cfg.PSI_BOUNDS,
+                     cleanup_vtk='all')
+    cathy_options = dict(TRAFLAG=0, DTMIN=cfg.DTMIN, DELTAT=1.0, DTMAX=cfg.DTMAX)
+
+    if a.method == 'esmda':
+        esmda_cathy.PRINT_LAG_TOL = cfg.DTMAX             # CATHY prints up to one time step late, as in the truth
+        plain = esmda.esmda_update
+        esmda.esmda_update = localisation.localised_update(plain, c, None if mask is None
+                                                           else np.tile(mask, (1, len(times))))
+        try:
+            res = simu.run_DA_esmda(dict_obs=obs, list_parm2update=names, dict_parm_pert=ens, parallel=True,
+                                    list_assimilated_obs='all', da_config=DAConfig(**da_config),
+                                    config=esmda.ESMDAConfig(n_iter=a.iter, seed=a.seed), **cathy_options)
+        finally:
+            esmda.esmda_update = plain
+        history = {p: np.array([np.ravel(simu.transform_parameters([p], param=h[j], back=True)[0])
+                                for h in res.param_history]) for j, p in enumerate(PLANTS)}
+        table = parameter_table(ens, a.method, times, a.iter, history)
+        table.loc[~res.valid[table['member']], PLANTS] = np.nan
+        misfit = np.asarray(res.misfit_history).tolist()
+    else:
+        localisation.adaptive.register(c)
+        filter_name = 'pf' if a.method == 'pf' else localisation.adaptive.FILTER_NAME
+        simu.run_DA_sequential(dict_obs=obs, list_assimilated_obs='all', list_parm2update=['St. var.'] + names,
+                               DA_type=filter_name, dict_parm_pert=ens, parallel=True,
+                               config=DAConfig(analysis=AnalysisConfig(localisation_matrix=mask), **da_config),
+                               **cathy_options)
+        table = parameter_table(ens, a.method, times, a.iter)
+        misfit = None
+
+    table.to_csv(os.path.join(out, 'params.csv'), index=False, float_format='%.5f')
+    save_states(simu, truth, grid, out)
+    last = table[table['update'] == table['update'].max()][PLANTS]
+    info = dict(vars(a), name=name, minutes=round((time.time() - started) / 60, 1), misfit=misfit,
+                members_left=int(last.notna().all(axis=1).sum()), truth=cfg.ZROOT_TRUE.tolist(),
+                mean=last.mean().round(4).tolist(), sd=last.std().round(4).tolist())
+    with open(os.path.join(out, 'run.json'), 'w') as f:
+        json.dump(info, f, indent=1)
+    if not a.keep:
+        shutil.rmtree(os.path.join(projects, name, 'DA_Ensemble'), ignore_errors=True)
+    return info
+
+
+def save_states(simu, truth, grid, out):
+    """Ensemble mean and sd of the last forecast, and the truth at the same time, as sections."""
+    ds = simu.states_dataset().isel(cycle=-1)
+    keep = {}
+    for v in ('psi', 'sw'):
+        x = np.asarray(ds[v].transpose('member', 'node').values, float)
+        keep[v + '_mean'], keep[v + '_sd'] = grid.section(np.nanmean(x, 0)), grid.section(np.nanstd(x, 0))
+        keep[v + '_true'] = grid.section(truth[v][-1])
+    np.savez_compressed(os.path.join(out, 'states.npz'), x=grid.x, depth=grid.depth, time=truth['times'][-1], **keep)
+
+
+if __name__ == '__main__':
+    r = run(parse())
+    print(f"{r['name']}: {r['minutes']} min, {r['members_left']} members left")
+    for i, (t, m, s) in enumerate(zip(r['truth'], r['mean'], r['sd'])):
+        print(f'  plant {i + 1}: true {t:.2f} m, estimated {m:.2f} +/- {s:.2f} m')
