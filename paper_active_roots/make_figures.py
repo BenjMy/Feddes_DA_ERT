@@ -6,6 +6,7 @@
     python make_figures.py soils                days of uptake needed, by soil and ERT noise (figure 10)
     python make_figures.py da <run> [<run>]     estimated depths of the runs, one row per run (figure 5)
     python make_figures.py states <run>         maps and time series of a filter run (figures 6 to 9)
+    python make_figures.py benchmark            methods and localisation compared, stage 1 (figure 11)
 
 <run> is a folder of DATA/da. Every line, colour and symbol is named in the legend of its own figure,
 and every figure through time has the forcing on top.
@@ -356,6 +357,39 @@ def da_figure(names):
     save(fig, 'fig5_da_zroot.png')
 
 
+def benchmark_figure(stage=1):
+    """Error of the final ZROOT by method and localisation (columns), one dot per seed, one colour per plant."""
+    import score
+
+    t = score.score_stage(stage)
+    names = {'none': 'no\nlocalisation', 'covariance': 'covariance', 'exclusion': 'data\nexclusion'}
+    order = [(m, l) for m in ('open', 'pf') for l in ('none',)] + \
+            [(m, l) for m in ('enkf', 'esmda') for l in ('none', 'covariance', 'exclusion')]
+    order = [c for c in order if ((t.method == c[0]) & (t['loc'] == c[1])).any()]
+    zs = np.sort(t.zroot.unique())
+    fig, axes = plt.subplots(2, 1, figsize=(12, 9.5), sharex=True, height_ratios=[2, 1], layout='constrained')
+    for k, (m, l) in enumerate(order):
+        c = t[(t.method == m) & (t['loc'] == l)]
+        for i, z in enumerate(zs):
+            e = 100 * c[c.zroot == z].error
+            axes[0].plot(np.full(len(e), k + (i - 2) * 0.14), e, 'o', color=DEPTHS(i / (len(zs) - 1)), ms=9, mec='w')
+        for x, column, color in ((-0.18, 'recovered', BLUE), (0.18, 'covered', '#9aa5b1')):
+            axes[1].bar(k + x, 100 * c[column].mean(), width=0.32, color=color)
+    axes[0].axhspan(0, 100 * cfg.TOLERANCE, color=TRUE, alpha=0.18, lw=0)
+    axes[0].set_ylabel('error of the final ZROOT (cm)')
+    axes[0].set_ylim(bottom=0)
+    axes[1].axhline(90, color=MUTED, ls=':', lw=1.4)
+    axes[1].set(ylim=(0, 105), ylabel='share of plants\nand seeds (%)')
+    axes[1].set_xticks(range(len(order)), [METHOD[m] + ('\n' + names[l] if m in ('enkf', 'esmda') else '') for m, l in order])
+    top_legend(fig, [Line2D([], [], color=DEPTHS(i / (len(zs) - 1)), marker='o', ls='', ms=9, mec='w',
+                            label=f'plant with true ZROOT {z:.2f} m, one dot per seed') for i, z in enumerate(zs)] +
+               [Patch(color=TRUE, alpha=0.18, label='success: within 5 cm of the truth'),
+                Patch(color=BLUE, label='recovered within 5 cm'),
+                Patch(color='#9aa5b1', label='truth inside the 5 to 95 % range of the members'),
+                Line2D([], [], color=MUTED, ls=':', label='90 %, expected for a correct range')], ncol=2)
+    save(fig, f'fig{10 + stage}_benchmark_stage{stage}.png')
+
+
 def maps_figure(run, get, days, cmap, label, name, limits, step, spread, survey):
     """Sections for some days (rows): truth, ensemble mean, their difference and the spread of the members.
 
@@ -468,7 +502,7 @@ def states_figures(name, days=(1, 3, 6, 13), depths=(0.10, 0.30, 0.60)):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('what', choices=['depth', 'twin', 'sensitivity', 'soils', 'da', 'states'])
+    p.add_argument('what', choices=['depth', 'twin', 'sensitivity', 'soils', 'da', 'states', 'benchmark'])
     p.add_argument('runs', nargs='*')
     a = p.parse_args()
     if a.what == 'depth':
@@ -479,6 +513,8 @@ if __name__ == '__main__':
         sensitivity_figure()
     elif a.what == 'soils':
         soil_noise_figure()
+    elif a.what == 'benchmark':
+        benchmark_figure()
     elif a.what == 'da':
         da_figure(a.runs)
     else:

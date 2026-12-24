@@ -4,6 +4,7 @@ import shutil
 import sys
 
 import numpy as np
+import pandas as pd
 import pytest
 
 PAPER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'paper_active_roots')
@@ -232,3 +233,18 @@ def test_members_with_the_true_parameters_reproduce_the_truth(method, tmp_path, 
     # 1 %: small next to the 5 % data error; one survey later or earlier differs by more than 10 %
     assert np.abs(pred / rhoa[:, :, None] - 1).max() < 0.01
     assert np.abs(rhoa[1] / rhoa[0] - 1).max() > 0.10
+
+
+def test_score_of_a_run():
+    import score
+    truth = [0.35, 0.70, 0.20, 0.90, 0.50]
+    # two members, three updates: plant 1 enters the tolerance at update 1 and stays, plant 2 leaves it at the end
+    rows = []
+    for up, (a, b) in enumerate([(0.60, 0.70), (0.36, 0.70), (0.35, 0.80)]):
+        for m, d in enumerate((-0.02, 0.02)):
+            rows.append([up, m, a + d, b + d, 0.20 + d, 0.90 + d, 0.50 + d])
+    s = score.score_run(pd.DataFrame(rows, columns=['update', 'member'] + score.PLANTS), truth)
+    assert s.recovered.tolist() == [True, False, True, True, True]
+    assert s.covered.tolist() == [True, False, True, True, True]
+    assert s.first_update[0] == 1 and np.isnan(s.first_update[1]) and s.first_update[2] == 0
+    assert s.error[1] == pytest.approx(0.10)
