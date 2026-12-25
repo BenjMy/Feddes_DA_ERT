@@ -43,8 +43,11 @@ def parser():
     p.add_argument('-badelec', type=int, default=0, help='number of electrodes out of order, drawn with the seed')
     p.add_argument('-nens', type=int, default=32)
     p.add_argument('-inflate', type=float, default=1.0, help='EnKF: factor on the spread after each update')
-    p.add_argument('-twin', default='easy', choices=('easy', 'hard'),
-                   help='hard: the truth has another soil and an uneven initial water state')
+    p.add_argument('-twin', default='easy', choices=list(cfg.TWINS),
+                   help='what differs between the truth and the members: soil, water (uneven at the start), '
+                        'archie, or hard (soil and water)')
+    p.add_argument('-fit', default='roots', choices=('roots', 'soil'),
+                   help='soil: estimate Ks, n and psi_s of the soil with the root depths')
     p.add_argument('-iter', type=int, default=4, help='ES-MDA iterations')
     p.add_argument('-seed', type=int, default=1, help='prior, filter and data noise')
     p.add_argument('-keep', action='store_true', help='keep the CATHY folders of the members')
@@ -68,7 +71,8 @@ def run_name(a):
     it = f'{a.iter}' if a.method == 'esmda' else ''
     options = [(a.soil != 'loam', a.soil), (a.noise != cfg.NOISE_PCT, f'noise{a.noise:g}'),
                (a.err != a.noise, f'err{a.err:g}'), (a.persist, f'persist{a.persist:g}'),
-               (a.badelec, f'bad{a.badelec}'), (a.inflate != 1, f'inflate{a.inflate:g}'), (a.twin == 'hard', 'hard')]
+               (a.badelec, f'bad{a.badelec}'), (a.inflate != 1, f'inflate{a.inflate:g}'), (a.twin != 'easy', a.twin),
+               (a.fit != 'roots', 'fitsoil')]
     extra = ''.join(f'_{text}' for used, text in options if used)
     return f'{a.method}{it}_{a.loc}_{a.forcing}_{a.days}d_step{a.stepH}h_every{a.freqH}h_N{a.nens}{extra}_s{a.seed}'
 
@@ -96,6 +100,28 @@ def sample_prior(simu, nens, seed, prior=None):
         ens = perturbate.perturbate_parm(ens, parm=p, type_parm=p['type_parm'], mean=p['mean'], sd=p['sd'],
                                          sampling_type=p['sampling_type'], ensemble_size=nens,
                                          per_type=p['per_type'], savefig=False)
+    return ens
+
+
+def soil_scenario():
+    """Prior of the soil parameters (config.SOIL_PRIOR), the same value in the whole soil."""
+    names, columns, sds, bounds = zip(*cfg.SOIL_PRIOR.values())
+    mean = [cfg.SOIL[c][0] for c in columns]
+    log = [b is None for b in bounds]
+    return {'per_type': [None] * len(names), 'per_name': list(names), 'per_nom': mean, 'per_mean': mean,
+            'per_sigma': list(sds), 'per_bounds': [None if b is None else {'min': b[0], 'max': b[1]} for b in bounds],
+            'sampling_type': ['lognormal' if x else 'normal' for x in log],
+            'transf_type': ['log' if x else 'log-ratio' for x in log], 'listUpdateParm': ['St. var.']}
+
+
+def sample_soil(simu, nens, seed):
+    """Prior ensemble of the soil parameters. pyCATHY only draws Ks as a log-normal, so psi_s is drawn here."""
+    ens = sample_prior(simu, nens, 1000 + seed, soil_scenario())
+    key, column, sd, _ = cfg.SOIL_PRIOR['psi_s']
+    draw = cfg.SOIL[column][0] * np.exp(sd * np.random.default_rng([seed, 11]).standard_normal(nens))
+    for k in ('ini_perturbation', 'sampling'):
+        if k in ens[key]:
+            ens[key][k] = draw.copy()
     return ens
 
 
@@ -157,22 +183,32 @@ def line_da_class():
 
 class FivePlants:
     """What `run` needs to know about a case; agroforestry.py has another one."""
-    names = PYCATHY_NAME                                  # estimated parameters: {our name: pyCATHY name}
-    truth = cfg.ZROOT_TRUE                                # their true values
     da_class = staticmethod(line_da_class)
     data_mask = staticmethod(localisation.plant_data_mask)
+
+    def __init__(self, a):
+        self.names = dict(PYCATHY_NAME)                   # estimated parameters: {our name: pyCATHY name}
+        self.truth = list(cfg.ZROOT_TRUE)                 # their true values
+        if a.fit == 'soil':
+            factors = cfg.TRUE_SOIL_FACTORS if 'soil' in cfg.TWINS[a.twin] else {}
+            for name, (key, column, _, _) in cfg.SOIL_PRIOR.items():
+                self.names[name] = key
+                self.truth.append(cfg.SOIL[column][0] * factors.get(column, 1.0))
 
     def run_name(self, a):
         return run_name(a)
 
     def twin(self, a):
-        return run_truth.twin(a.forcing, a.days, a.stepH, a.freqH, a.seed if a.twin == 'hard' else None)
+        return run_truth.twin(a.forcing, a.days, a.stepH, a.freqH, a.twin, a.seed)
 
     def build(self, simu, a):
         return line_model.build(simu, a.forcing, a.days, a.stepH, zroot=[cfg.PRIOR_ZROOT[0]] * cfg.N_PLANTS)
 
     def sample_prior(self, simu, a):
-        return sample_prior(simu, a.nens, a.seed)
+        ens = sample_prior(simu, a.nens, a.seed)
+        if a.fit == 'soil':                          # drawn apart: the root depths are those of the other runs
+            ens = ens | sample_soil(simu, a.nens, a.seed)
+        return ens
 
 
 def run(a, case=None):
@@ -181,12 +217,12 @@ def run(a, case=None):
     from pyCATHY.DA.observations import make_data_cov
 
     cathy_DA.RESERVED_CPUS = 0                            # pyCATHY keeps 5 CPUs free by default: 1 worker on 4 CPUs
-    case = case or FivePlants()
+    cfg.use_soil(a.soil)
+    case = case or FivePlants(a)
     params = list(case.names)
     name = case.run_name(a)
     out = os.path.join(cfg.DATA, 'da', name)
     os.makedirs(out, exist_ok=True)
-    cfg.use_soil(a.soil)
     truth, _, line, times, rhoa = case.twin(a)
     if a.badelec:
         bad = np.random.default_rng(a.seed).choice(cfg.N_ELEC, a.badelec, replace=False)
@@ -239,12 +275,12 @@ def run(a, case=None):
         table = parameter_table(ens, a.method, times, a.iter, names=case.names)
         misfit = None
 
-    table.to_csv(os.path.join(out, 'params.csv'), index=False, float_format='%.5f')
+    table.to_csv(os.path.join(out, 'params.csv'), index=False, float_format='%.6g')
     save_states(simu, truth, grid, out)
     last = table[table['update'] == table['update'].max()][params]
     info = dict(vars(a), name=name, minutes=round((time.time() - started) / 60, 1), misfit=misfit,
-                members_left=int(last.notna().all(axis=1).sum()), truth=np.asarray(case.truth).tolist(),
-                mean=last.mean().round(4).tolist(), sd=last.std().round(4).tolist())
+                members_left=int(last.notna().all(axis=1).sum()), params=params, truth=np.asarray(case.truth).tolist(),
+                mean=[float(f'{v:.5g}') for v in last.mean()], sd=[float(f'{v:.5g}') for v in last.std()])
     with open(os.path.join(out, 'run.json'), 'w') as f:
         json.dump(info, f, indent=1)
     if not a.keep:
@@ -266,5 +302,5 @@ def save_states(simu, truth, grid, out):
 if __name__ == '__main__':
     r = run(parse())
     print(f"{r['name']}: {r['minutes']} min, {r['members_left']} members left")
-    for i, (t, m, s) in enumerate(zip(r['truth'], r['mean'], r['sd'])):
-        print(f'  plant {i + 1}: true {t:.2f} m, estimated {m:.2f} +/- {s:.2f} m')
+    for name, t, m, s in zip(r['params'], r['truth'], r['mean'], r['sd']):
+        print(f'  {name}: true {t:.3g}, estimated {m:.3g} +/- {s:.2g}')

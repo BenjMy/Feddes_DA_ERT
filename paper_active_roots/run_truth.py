@@ -28,13 +28,15 @@ def uneven_head(x, depth, seed):
     return np.minimum(cfg.PSI_INI + cfg.UNEVEN_PSI_SD * field, -0.1)
 
 
-def build_hard(simu, forcing, days, step_h, zroot, seed):
-    """line_model.build with another soil (config.TRUE_SOIL_FACTORS) and an uneven initial head."""
+def build_other(simu, forcing, days, step_h, zroot, differs, seed):
+    """line_model.build with another soil (config.TRUE_SOIL_FACTORS) and/or an uneven initial head."""
     grid = line_model.build(simu, forcing, days, step_h, zroot)
-    soil = {k: [v[0] * cfg.TRUE_SOIL_FACTORS.get(k, 1.0)] for k, v in cfg.SOIL.items()}
-    simu.update_soil(PMIN=-1e35, SPP_map=soil, FP_map=line_model.feddes_table(zroot))
-    head = uneven_head(grid.x, grid.depth, seed)[grid.index]
-    simu.update_ic(INDP=1, IPOND=0, pressure_head_ini=head)
+    if 'soil' in differs:
+        soil = {k: [v[0] * cfg.TRUE_SOIL_FACTORS.get(k, 1.0)] for k, v in cfg.SOIL.items()}
+        simu.update_soil(PMIN=-1e35, SPP_map=soil, FP_map=line_model.feddes_table(zroot))
+    if 'water' in differs:
+        head = uneven_head(grid.x, grid.depth, seed)[grid.index]
+        simu.update_ic(INDP=1, IPOND=0, pressure_head_ini=head)
     return grid
 
 
@@ -42,8 +44,9 @@ def soil_tag():
     return '' if cfg.SOIL_NAME == 'loam' else f'_{cfg.SOIL_NAME}'
 
 
-def hard_tag(hard):
-    return '' if hard is None else f'_hard{hard}'
+def twin_tag(kind, seed):
+    """Only the uneven water depends on the seed."""
+    return '' if kind == 'easy' else f'_{kind}{seed}' if 'water' in cfg.TWINS[kind] else f'_{kind}'
 
 
 def truth_name(forcing, days, step_h):
@@ -83,12 +86,12 @@ def run_cathy(forcing='weekly', days=14, step_h=3, zroot=cfg.ZROOT_TRUE, name=No
             'tetra': simu.grid3d['mesh_tetra'], 'nnod': simu.grid3d['nnod'], 'zroot': np.asarray(zroot, float)}
 
 
-def load(forcing='weekly', days=14, step_h=3, hard=None):
-    """(truth dict, Grid), running CATHY if the truth does not exist yet. hard: seed of the harder twin."""
-    where = folder(forcing, days, step_h) + hard_tag(hard)
+def load(forcing='weekly', days=14, step_h=3, kind='easy', seed=None):
+    """(truth dict, Grid), running CATHY if the truth does not exist yet. kind: see config.TWINS."""
+    where = folder(forcing, days, step_h) + twin_tag(kind, seed)
     path = os.path.join(where, 'truth.npz')
     if not os.path.exists(path):
-        build = line_model.build if hard is None else functools.partial(build_hard, seed=hard)
+        build = functools.partial(build_other, differs=cfg.TWINS[kind], seed=seed)
         np.savez_compressed(path, **run_cathy(forcing, days, step_h, name=os.path.basename(where), build=build))
     t = dict(np.load(path))
     return t, line_model.Grid({'mesh3d_nodes': t['nodes'], 'mesh_tetra': t['tetra'], 'nnod': t['nnod']})
@@ -126,11 +129,13 @@ def surveys(truth, line, times, where, workers=None):
     return np.array([np.load(p) for p in paths])
 
 
-def twin(forcing='weekly', days=14, step_h=3, freq_h=24, hard=None):
+def twin(forcing='weekly', days=14, step_h=3, freq_h=24, kind='easy', seed=None):
     """Everything a DA run needs: truth, grid, ERT line, survey times and noise-free data."""
-    truth, grid = load(forcing, days, step_h, hard)
-    where = folder(forcing, days, step_h) + hard_tag(hard)
+    truth, grid = load(forcing, days, step_h, kind, seed)
+    where = folder(forcing, days, step_h) + twin_tag(kind, seed)
     line = LineERT(os.path.join(where, 'ert'), grid)
+    if 'archie' in cfg.TWINS[kind]:
+        line.archie = cfg.TRUE_ARCHIE
     times = survey_times(days, freq_h)
     return truth, grid, line, times, surveys(truth, line, times, where)
 

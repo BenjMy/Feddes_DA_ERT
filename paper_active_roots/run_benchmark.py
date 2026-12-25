@@ -39,6 +39,16 @@ def stage_2():
     return [f'{c} -seed {s}' for s in SEEDS for c in cases]
 
 
+def stage_3():
+    """Wrong model: which part matters (soil, starting water, Archie law), and does estimating the soil help?"""
+    both = [f'-method {m} {NOISE}' for m in ('enkf', 'esmda')]
+    cases = [f'{c} -twin {t}' for t in ('soil', 'water', 'archie') for c in both]
+    cases += [f'{c} -twin hard -fit soil' for c in both]
+    cases += [f'{c} -twin hard -fit soil -err 20' for c in both]
+    cases += [f'{c} -fit soil' for c in both]        # the price of estimating a soil that was right
+    return [f'{c} -seed {s}' for s in SEEDS for c in cases]
+
+
 def stage_lift():
     """Hydraulic lift in the truth and the model, or in one of them; survey hours; data quality."""
     return [f'-lift {lift} -surveys {surveys} {noise} -method enkf -loc covariance -seed {s}'
@@ -46,7 +56,7 @@ def stage_lift():
             for noise in ('-noise 2', NOISE)]
 
 
-STAGES = {'1': stage_1, '2': stage_2, 'lift': stage_lift}
+STAGES = {'1': stage_1, '2': stage_2, '3': stage_3, 'lift': stage_lift}
 RESULTS = ('run.json', 'params.csv', 'states.npz')
 
 

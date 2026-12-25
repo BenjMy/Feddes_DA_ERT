@@ -3,7 +3,7 @@
     python score.py -stage 1
     python score.py -stage lift
 
-Writes DATA/score_stage<n>.csv, one row per run and plant:
+Writes DATA/score_stage<n>.csv (and score_stage<n>_soil.csv where the soil is estimated), one row per run and plant:
   estimate, sd   ensemble mean and standard deviation of ZROOT after the last update (m)
   error          |estimate - truth| (m)
   recovered      error within config.TOLERANCE
@@ -23,8 +23,9 @@ import pandas as pd
 import config as cfg
 import run_benchmark
 
-OPTIONS = ['method', 'loc', 'forcing', 'soil', 'freqH', 'noise', 'err', 'persist', 'badelec', 'nens', 'inflate', 'twin']
-DEFAULTS = {'inflate': 1.0, 'twin': 'easy'}                 # options that the first runs did not have
+OPTIONS = ['method', 'loc', 'forcing', 'soil', 'freqH', 'noise', 'err', 'persist', 'badelec', 'nens', 'inflate', 'twin',
+           'fit']
+DEFAULTS = {'inflate': 1.0, 'twin': 'easy', 'fit': 'roots'}                 # options that the first runs did not have
 PLANTS = [f'ZROOT{i + 1}' for i in range(cfg.N_PLANTS)]
 
 
@@ -72,10 +73,10 @@ def score_stage(stage):
     return pd.concat(out, ignore_index=True) if out else pd.DataFrame()
 
 
-def score_lift():
-    """One row per run and parameter of the agroforestry stage."""
+def score_parameters(stage, options):
+    """One row per run and estimated parameter, whatever the parameter; options: run options to report."""
     out = []
-    for case in run_benchmark.STAGES['lift']():
+    for case in run_benchmark.STAGES[stage]():
         if not run_benchmark.finished(case):
             continue
         with open(os.path.join(run_benchmark.folder(case), 'run.json')) as f:
@@ -85,7 +86,7 @@ def score_lift():
         last = table[table['update'] == table['update'].max()][names]
         for name, truth in zip(names, info['truth']):
             lo, hi = last[name].quantile([0.05, 0.95])
-            out.append({'lift': info['lift'], 'surveys': info['surveys'], 'noise': info['noise'], 'seed': info['seed'],
+            out.append({**{k: info.get(k, DEFAULTS.get(k)) for k in options}, 'seed': info['seed'],
                         'parameter': name, 'truth': truth, 'estimate': last[name].mean(), 'sd': last[name].std(),
                         'error': abs(last[name].mean() - truth), 'covered': bool(lo <= truth <= hi),
                         'minutes': info['minutes'], 'members_left': info['members_left']})
@@ -96,13 +97,21 @@ if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('-stage', default='1', choices=list(run_benchmark.STAGES))
     a = p.parse_args()
-    t = score_lift() if a.stage == 'lift' else score_stage(a.stage)
+    t = score_parameters('lift', ['lift', 'surveys', 'noise']) if a.stage == 'lift' else score_stage(a.stage)
     if t.empty:
         raise SystemExit('no finished run')
-    t.to_csv(os.path.join(cfg.DATA, f'score_stage{a.stage}.csv'), index=False, float_format='%.4f')
+    t.to_csv(os.path.join(cfg.DATA, f'score_stage{a.stage}.csv'), index=False, float_format='%.6g')
     if a.stage == 'lift':
         print(t.groupby(['parameter', 'lift', 'noise', 'surveys']).agg(
             runs=('seed', 'nunique'), truth=('truth', 'mean'), estimate=('estimate', 'mean'), error=('error', 'mean'),
             sd=('sd', 'mean'), covered=('covered', 'mean')).round(3).to_string())
     else:
         print(summary(t).to_string())
+        if (t.fit == 'soil').any():
+            soil = score_parameters(a.stage, OPTIONS)
+            soil = soil[(soil.fit == 'soil') & ~soil.parameter.isin(PLANTS)]
+            soil.to_csv(os.path.join(cfg.DATA, f'score_stage{a.stage}_soil.csv'), index=False, float_format='%.6g')
+            vary = [k for k in OPTIONS if k == 'method' or soil[k].nunique() > 1]
+            print(soil.groupby(['parameter'] + vary).agg(runs=('seed', 'nunique'), truth=('truth', 'mean'),
+                                                         estimate=('estimate', 'mean'), sd=('sd', 'mean'),
+                                                         covered=('covered', 'mean')).to_string(float_format='%.3g'))

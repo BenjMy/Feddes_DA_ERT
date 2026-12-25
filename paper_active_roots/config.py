@@ -66,6 +66,8 @@ PSI_INI = -1.0                                           # uniform initial press
 TRUE_SOIL_FACTORS = {'PERMX': 2.0, 'PERMY': 2.0, 'PERMZ': 2.0, 'VGNCELL': 0.96, 'VGPSATCELL': 0.8}
 # true initial head: PSI_INI plus an uneven part with this standard deviation and correlation lengths (m)
 UNEVEN_PSI_SD, UNEVEN_PSI_X, UNEVEN_PSI_Z = 0.30, 1.0, 0.30
+# what differs in the truth, by twin
+TWINS = {'easy': (), 'hard': ('soil', 'water'), 'soil': ('soil',), 'water': ('water',), 'archie': ('archie',)}
 
 # --- water uptake (Feddes) --------------------------------------------------------------------------------
 PCANA, PCREF, PCWLT, PZ, OMGC = -0.3, -5.0, -80.0, 1.0, 1.0
@@ -73,6 +75,9 @@ PCANA, PCREF, PCWLT, PZ, OMGC = -0.3, -5.0, -80.0, 1.0, 1.0
 # --- Archie law: resistivity = rFluid * porosity^-m * saturation^-n ---------------------------------------
 ARCHIE = {'rFluid_Archie': [5.0], 'a_Archie': [1.0], 'm_Archie': [2.0], 'n_Archie': [2.0],
           'pert_sigma_Archie': [0.0]}
+
+# Archie law of the truth in the twin 'archie' (the members keep ARCHIE)
+TRUE_ARCHIE = dict(ARCHIE, rFluid_Archie=[5.5], n_Archie=[1.8])
 
 # --- forcing ----------------------------------------------------------------------------------------------
 ET_PLANT, ET_BARE = 5.0, 1.0                             # mm/day
@@ -90,6 +95,10 @@ DTMIN = 1e-2
 PRIOR_ZROOT = (0.50, 0.20)                               # the same for the five plants
 ZROOT_BOUNDS = {'min': 0.05, 'max': 1.50}
 PRIOR_PSI = (PSI_INI, 0.20)
+# soil parameters estimated with run_da.py -fit soil: {our name: (pyCATHY name, CATHY column, prior sd, bounds)}
+# one value for the whole soil, centred on SOIL; sd of ln for Ks and psi_s (1 / alpha), of the value for n
+SOIL_PRIOR = {'Ks': ('Ks', 'PERMX', 0.7, None), 'n': ('n_VG', 'VGNCELL', 0.10, (1.15, 2.20)),
+              'psi_s': ('SATCELL_VG', 'VGPSATCELL', 0.3, None)}
 PSI_BOUNDS = (-150.0, -0.01)                             # analysed heads are kept unsaturated
 
 TOLERANCE = 0.05                                         # success: |estimate - truth| within one CATHY layer

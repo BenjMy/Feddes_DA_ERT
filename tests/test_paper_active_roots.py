@@ -257,6 +257,52 @@ def test_members_with_the_true_parameters_reproduce_the_truth(method, tmp_path, 
     assert np.abs(rhoa[1] / rhoa[0] - 1).max() > 0.10
 
 
+@needs_cathy
+def test_members_with_the_true_soil_reproduce_the_truth(tmp_path, monkeypatch):
+    """Twin with another soil, estimated by the EnKF: at the true soil and root depths the data must match."""
+    import run_da
+    import run_truth
+
+    monkeypatch.setattr(cfg, 'DATA', str(tmp_path))
+    monkeypatch.setattr(run_da, 'add_noise', lambda r, *options: r)
+    roots, soil = run_da.sample_prior, run_da.sample_soil
+    seen = spy_on_predictions('enkf', monkeypatch)
+
+    def at_the_truth(ens, values):
+        for key, v in values.items():
+            ens[key]['ini_perturbation'] = v * (1 + 1e-6 * np.arange(3))
+        return ens
+    monkeypatch.setattr(run_da, 'sample_prior', lambda simu, nens, seed, prior=None: at_the_truth(
+        roots(simu, nens, seed, prior), {} if prior else dict(
+            {run_da.PYCATHY_NAME[p]: z for p, z in zip(run_da.PLANTS, cfg.ZROOT_TRUE)}, ic=cfg.PSI_INI)))
+    monkeypatch.setattr(run_da, 'sample_soil', lambda simu, nens, seed: at_the_truth(
+        soil(simu, nens, seed), {key: cfg.SOIL[c][0] * cfg.TRUE_SOIL_FACTORS[c]
+                                 for key, c, _, _ in cfg.SOIL_PRIOR.values()}))
+    monkeypatch.chdir(tmp_path)
+    a = run_da.parse('-days 2 -stepH 6 -nens 3 -twin soil -fit soil'.split())
+    run_da.run(a)
+    rhoa = run_truth.twin(a.forcing, a.days, a.stepH, a.freqH, 'soil')[-1]
+    other = run_truth.twin(a.forcing, a.days, a.stepH, a.freqH)[-1]
+    assert np.abs(np.array(seen) / rhoa[:, :, None] - 1).max() < 0.01
+    assert np.abs(other / rhoa - 1).max() > 0.03          # the soil matters for the data
+
+
+def test_twins_and_stage_3():
+    import run_benchmark
+    import run_da
+    import run_truth
+
+    assert run_truth.twin_tag('easy', 1) == '' and run_truth.twin_tag('hard', 2) == '_hard2'
+    assert run_truth.twin_tag('soil', 1) == run_truth.twin_tag('soil', 2)
+    cases = run_benchmark.STAGES['3']()
+    assert len({run_benchmark.folder(c) for c in cases}) == len(cases) == 36
+    others = {run_benchmark.folder(c) for s in ('1', '2') for c in run_benchmark.STAGES[s]()}
+    assert not others & {run_benchmark.folder(c) for c in cases}
+    case = run_da.FivePlants(run_da.parse(['-twin', 'hard', '-fit', 'soil']))
+    assert case.truth[5] == pytest.approx(2 * cfg.SOIL['PERMX'][0]) and list(case.names)[5:] == ['Ks', 'n', 'psi_s']
+    assert run_da.FivePlants(run_da.parse(['-fit', 'soil'])).truth[5] == cfg.SOIL['PERMX'][0]
+
+
 def test_score_of_a_run():
     import score
     truth = [0.35, 0.70, 0.20, 0.90, 0.50]

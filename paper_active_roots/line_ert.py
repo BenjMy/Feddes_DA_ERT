@@ -52,6 +52,7 @@ class LineERT:
         mesh.save(self.bms)
         mesh.exportVTK(self.vtk)
         self.grid = grid
+        self.archie = cfg.ARCHIE                          # of the simulated surveys (run_truth.twin)
         # forward mesh nodes (x along the line, y up) in the CATHY frame; the shift keeps the surface nodes inside
         p = np.array(pv.read(self.vtk).points)
         y_mid = grid.nodes[:, 1].mean()
@@ -80,7 +81,7 @@ class LineERT:
     def resistivity(self, saturation):
         """Nodal saturation of CATHY -> resistivity of the forward mesh cells (Archie, then interpolation)."""
         n = len(self.grid.nodes)
-        rho = Archie_rho_DA(sat=[np.asarray(saturation, float)], porosity=[np.full(n, cfg.POROSITY)], **cfg.ARCHIE)
+        rho = Archie_rho_DA(sat=[np.asarray(saturation, float)], porosity=[np.full(n, cfg.POROSITY)], **self.archie)
         cells = np.c_[np.full(len(self.grid.tetra), 4), self.grid.tetra].ravel()
         mesh = pv.UnstructuredGrid(cells, np.full(len(self.grid.tetra), pv.CellType.TETRA), self.grid.nodes)
         mesh.point_data['rho'] = rho
