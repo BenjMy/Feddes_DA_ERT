@@ -392,6 +392,62 @@ def benchmark_figure(stage='1'):
     save(fig, 'fig11_benchmark_stage1.png')
 
 
+def spread_figure(tables=None):
+    """Error of the final ZROOT against the spread given by the DA (stage 2, with the stage 1 runs it is compared with).
+
+    tables: paths of saved score tables, to redraw the figure without the runs.
+    """
+    import pandas as pd
+
+    import score
+
+    if tables:
+        t = pd.concat([pd.read_csv(f) for f in tables], ignore_index=True)
+    else:
+        t = pd.concat([score.score_stage('1'), score.score_stage('2')], ignore_index=True)
+    for column, default in (('noise', 10), ('err', 10), ('nens', 32), ('inflate', 1.0), ('twin', 'easy')):
+        t[column] = t[column].fillna(default) if column in t else default  # stage 1 tables do not hold them
+    t = t[(t['loc'] == 'none') & t.method.isin(['enkf', 'esmda'])]
+
+    def pick(method, noise, err, nens=32, inflate=1.0, twin='easy'):
+        return t[(t.method == method) & (t.noise == noise) & (t.err == err) & (t.nens == nens) &
+                 (t.inflate == inflate) & (t.twin == twin)]
+
+    rows = [('Clean data (5 % noise, independent)', None)]
+    rows += [(f'EnKF, {n} members' + (f', inflation {i}' if i > 1 else ''), pick('enkf', 5, 5, n, i))
+             for n in (32, 128) for i in (1.0, 1.05)]
+    rows += [('Realistic noise (10 %, 70 % repeated)', None)]
+    rows += [(METHOD[m] + (', ERT error doubled in the DA' if e == 20 else ''), pick(m, 10, e))
+             for m in ('enkf', 'esmda') for e in (10, 20)]
+    rows += [('Realistic noise, harder twin', None)]
+    rows += [(METHOD[m], pick(m, 10, 10, twin='hard')) for m in ('enkf', 'esmda')]
+
+    fig, axes = plt.subplots(1, 2, figsize=(12, 6.6), sharey=True, width_ratios=[1.7, 1], layout='constrained')
+    for k, (_, c) in enumerate(rows):
+        if c is None:
+            continue
+        error, sd, covered = 100 * c.error.mean(), 100 * c.sd.mean(), 100 * c.covered.mean()
+        axes[0].plot([error, sd], [k, k], color='#c8ccd2', lw=3, zorder=1)
+        axes[0].plot(error, k, 'o', color=TRUE, ms=10, mec='w')
+        axes[0].plot(sd, k, 'o', color=BLUE, ms=10, mec='w')
+        axes[1].barh(k, covered, height=0.55, color='#9aa5b1')
+        axes[1].text(covered - 2, k, f'{covered:.0f} %', va='center', ha='right', fontsize=11)
+    axes[0].set_yticks(range(len(rows)), [r[0] for r in rows])
+    for label, (_, c) in zip(axes[0].get_yticklabels(), rows):
+        label.set_fontweight('bold' if c is None else 'normal')
+    axes[0].set_ylim(len(rows) - 0.4, -0.6)
+    axes[0].set(xlim=(0, 7), xlabel='cm')
+    axes[1].axvline(90, color=MUTED, ls=':', lw=1.4)
+    axes[1].set(xlim=(0, 102), xticks=[0, 30, 60, 90], xlabel='truth inside the 5 to 95 % range (%)')
+    for ax in axes:
+        ax.tick_params(axis='y', length=0)
+        ax.grid(axis='x', alpha=0.25)
+    top_legend(fig, [Line2D([], [], color=TRUE, marker='o', ls='', ms=10, label='mean error of the final ZROOT'),
+                     Line2D([], [], color=BLUE, marker='o', ls='', ms=10, label='mean spread given by the DA'),
+                     Line2D([], [], color=MUTED, ls=':', label='90 %, expected for a correct range')], ncol=3)
+    save(fig, 'fig13_benchmark_stage2.png')
+
+
 def lift_figure(days=(8, 17, 26), n_days=28, step_h=3):
     """Figure 12: water moved by the lift during one night, and what it changes in the ERT data."""
     import agroforestry as agro
@@ -560,7 +616,7 @@ def states_figures(name, days=(1, 3, 6, 13), depths=(0.10, 0.30, 0.60)):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('what', choices=['depth', 'twin', 'sensitivity', 'soils', 'da', 'states', 'benchmark', 'lift'])
+    p.add_argument('what', choices=['depth', 'twin', 'sensitivity', 'soils', 'da', 'states', 'benchmark', 'spread', 'lift'])
     p.add_argument('runs', nargs='*')
     a = p.parse_args()
     if a.what == 'depth':
@@ -573,6 +629,8 @@ if __name__ == '__main__':
         soil_noise_figure()
     elif a.what == 'benchmark':
         benchmark_figure()
+    elif a.what == 'spread':
+        spread_figure(a.runs)  # optional: saved score tables
     elif a.what == 'lift':
         lift_figure()
     elif a.what == 'da':
