@@ -70,7 +70,8 @@ def stage_frequency():
 
 def stage_seeds():
     """Is the error of a plant a bias or chance? One case with seven more truths, priors and noises."""
-    return [f'-method esmda {NOISE} -err 20 -twin field -start uneven -fit archie -seed {s}' for s in range(4, 11)]
+    return [f'-method {m} {NOISE} -err 20 -twin field -start uneven -fit archie -seed {s}'
+            for m in ('esmda', 'enkf') for s in range(4, 11)]
 
 
 def stage_lift():
