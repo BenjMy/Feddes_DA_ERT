@@ -392,37 +392,29 @@ def benchmark_figure(stage='1'):
     save(fig, 'fig11_benchmark_stage1.png')
 
 
-def spread_figure(tables=None):
-    """Error of the final ZROOT against the spread given by the DA (stage 2, with the stage 1 runs it is compared with).
-
-    tables: paths of saved score tables, to redraw the figure without the runs.
-    """
+def load_scores(stages, tables=None):
+    """Score tables of some stages in one table. tables: paths of saved ones, to redraw without the runs."""
     import pandas as pd
 
     import score
 
-    if tables:
-        t = pd.concat([pd.read_csv(f) for f in tables], ignore_index=True)
-    else:
-        t = pd.concat([score.score_stage('1'), score.score_stage('2')], ignore_index=True)
-    for column, default in (('noise', 10), ('err', 10), ('nens', 32), ('inflate', 1.0), ('twin', 'easy')):
-        t[column] = t[column].fillna(default) if column in t else default  # stage 1 tables do not hold them
-    t = t[(t['loc'] == 'none') & t.method.isin(['enkf', 'esmda'])]
+    t = pd.concat([pd.read_csv(f) for f in tables] if tables else [score.score_stage(s) for s in stages],
+                  ignore_index=True)
+    defaults = dict(noise=10, err=10, nens=32, inflate=1.0, twin='easy', fit='roots')
+    for column, default in defaults.items():               # the first tables do not hold them all
+        t[column] = t[column].fillna(default) if column in t else default
+    return t[(t['loc'] == 'none') & t.method.isin(['enkf', 'esmda'])]
 
-    def pick(method, noise, err, nens=32, inflate=1.0, twin='easy'):
-        return t[(t.method == method) & (t.noise == noise) & (t.err == err) & (t.nens == nens) &
-                 (t.inflate == inflate) & (t.twin == twin)]
 
-    rows = [('Clean data (5 % noise, independent)', None)]
-    rows += [(f'EnKF, {n} members' + (f', inflation {i}' if i > 1 else ''), pick('enkf', 5, 5, n, i))
-             for n in (32, 128) for i in (1.0, 1.05)]
-    rows += [('Realistic noise (10 %, 70 % repeated)', None)]
-    rows += [(METHOD[m] + (', ERT error doubled in the DA' if e == 20 else ''), pick(m, 10, e))
-             for m in ('enkf', 'esmda') for e in (10, 20)]
-    rows += [('Realistic noise, harder twin', None)]
-    rows += [(METHOD[m], pick(m, 10, 10, twin='hard')) for m in ('enkf', 'esmda')]
+def pick(t, method, noise=10, err=10, nens=32, inflate=1.0, twin='easy', fit='roots'):
+    return t[(t.method == method) & (t.noise == noise) & (t.err == err) & (t.nens == nens) &
+             (t.inflate == inflate) & (t.twin == twin) & (t.fit == fit)]
 
-    fig, axes = plt.subplots(1, 2, figsize=(12, 6.6), sharey=True, width_ratios=[1.7, 1], layout='constrained')
+
+def error_and_spread(rows, name, xmax=7):
+    """Mean error against mean spread, and coverage. rows: (label, score rows), or (group title, None)."""
+    fig, axes = plt.subplots(1, 2, figsize=(12, 1.3 + 0.44 * len(rows)), sharey=True, width_ratios=[1.7, 1],
+                             layout='constrained')
     for k, (_, c) in enumerate(rows):
         if c is None:
             continue
@@ -431,12 +423,14 @@ def spread_figure(tables=None):
         axes[0].plot(error, k, 'o', color=TRUE, ms=10, mec='w')
         axes[0].plot(sd, k, 'o', color=BLUE, ms=10, mec='w')
         axes[1].barh(k, covered, height=0.55, color='#9aa5b1')
-        axes[1].text(covered - 2, k, f'{covered:.0f} %', va='center', ha='right', fontsize=11)
+        inside = covered > 15
+        axes[1].text(covered + (-2 if inside else 2), k, f'{covered:.0f} %', va='center',
+                     ha='right' if inside else 'left', fontsize=11)
     axes[0].set_yticks(range(len(rows)), [r[0] for r in rows])
     for label, (_, c) in zip(axes[0].get_yticklabels(), rows):
         label.set_fontweight('bold' if c is None else 'normal')
     axes[0].set_ylim(len(rows) - 0.4, -0.6)
-    axes[0].set(xlim=(0, 7), xlabel='cm')
+    axes[0].set(xlim=(0, xmax), xlabel='cm')
     axes[1].axvline(90, color=MUTED, ls=':', lw=1.4)
     axes[1].set(xlim=(0, 102), xticks=[0, 30, 60, 90], xlabel='truth inside the 5 to 95 % range (%)')
     for ax in axes:
@@ -445,7 +439,74 @@ def spread_figure(tables=None):
     top_legend(fig, [Line2D([], [], color=TRUE, marker='o', ls='', ms=10, label='mean error of the final ZROOT'),
                      Line2D([], [], color=BLUE, marker='o', ls='', ms=10, label='mean spread given by the DA'),
                      Line2D([], [], color=MUTED, ls=':', label='90 %, expected for a correct range')], ncol=3)
-    save(fig, 'fig13_benchmark_stage2.png')
+    save(fig, name)
+
+
+def spread_figure(tables=None):
+    """Why the spread is too small: stage 2, with the stage 1 runs it is compared with."""
+    t = load_scores('12', tables)
+    rows = [('Clean data (5 % noise, independent)', None)]
+    rows += [(f'EnKF, {n} members' + (f', inflation {i}' if i > 1 else ''), pick(t, 'enkf', 5, 5, n, i))
+             for n in (32, 128) for i in (1.0, 1.05)]
+    rows += [('Realistic noise (10 %, 70 % repeated)', None)]
+    rows += [(METHOD[m] + (', ERT error doubled in the DA' if e == 20 else ''), pick(t, m, err=e))
+             for m in ('enkf', 'esmda') for e in (10, 20)]
+    rows += [('Realistic noise, harder twin', None)]
+    rows += [(METHOD[m], pick(t, m, twin='hard')) for m in ('enkf', 'esmda')]
+    error_and_spread(rows, 'fig13_benchmark_stage2.png')
+
+
+def wrong_model_figure(tables=None):
+    """Error in the soil, the Archie law or the starting water (stage 3), and the soil estimated by the DA."""
+    t = load_scores('123', tables)
+    groups = [('Nothing wrong in the model', dict()), ('Wrong soil', dict(twin='soil')),
+              ('Wrong Archie law', dict(twin='archie')), ('Wrong starting water', dict(twin='water')),
+              ('Wrong soil and starting water', dict(twin='hard')),
+              ('Same, soil estimated', dict(twin='hard', fit='soil')),
+              ('Same, soil estimated, ERT error doubled', dict(twin='hard', fit='soil', err=20)),
+              ('Nothing wrong, soil estimated', dict(fit='soil'))]
+    rows = []
+    for title, options in groups:
+        cases = [(METHOD[m], pick(t, m, **options)) for m in ('enkf', 'esmda')]
+        if all(len(c) for _, c in cases):
+            rows += [(title, None)] + cases
+    error_and_spread(rows, 'fig14_benchmark_stage3.png', xmax=8)
+
+
+def lift_runs_figure(table=None):
+    """Tree depth, crop depth and lift conductance estimated on the agroforestry line, one dot per run."""
+    import pandas as pd
+
+    import score
+
+    t = pd.read_csv(table) if table else score.score_parameters('lift', ['lift', 'surveys', 'noise'])
+    lifts = {'both': 'lift in truth\nand model', 'truth': 'lift in the\ntruth only', 'model': 'lift in the\nmodel only'}
+    panels = [('tree', 'tree root depth (m)'), ('crop', 'crop root depth (m)'), ('lift', 'conductance (10⁻⁹ 1/s)')]
+    colors = {2: BLUE, 10: '#e08a1e'}
+    fig, axes = plt.subplots(1, 3, figsize=(13, 5.2), layout='constrained')
+    for ax, (parameter, label) in zip(axes, panels):
+        for k, lift in enumerate(lifts):
+            c = t[(t.parameter == parameter) & (t.lift == lift)]
+            if c.empty:
+                ax.text(k, 2.0, 'not\nestimated', ha='center', va='center', color=MUTED, fontsize=11)
+                continue
+            ax.plot([k - 0.42, k + 0.42], [c.truth.iloc[0]] * 2, color=TRUE, lw=2.5, zorder=1)
+            for i, noise in enumerate(colors):
+                for j, surveys in enumerate(('dawn', 'dusk_dawn')):
+                    r = c[(c.noise == noise) & (c.surveys == surveys)].sort_values('seed')
+                    x = k + (2 * i + j - 1.5) * 0.21 + 0.05 * (np.arange(len(r)) - 1)
+                    ax.errorbar(x, r.estimate, r.sd, fmt='o' if j == 0 else 's', ms=7, color=colors[noise],
+                                mfc=colors[noise] if j == 0 else 'w', mew=1.6, elinewidth=1.4, zorder=2)
+        ax.set_xticks(range(3), lifts.values())
+        ax.set(xlim=(-0.5, 2.5), title=label)
+        ax.grid(axis='y', alpha=0.25)
+    axes[0].set_ylim(2.05, 2.65)
+    axes[2].set_ylim(-0.1, 4.8)
+    top_legend(fig, [Line2D([], [], color=TRUE, lw=2.5, label='truth')] +
+               [Line2D([], [], color=colors[n], marker=m, mfc=colors[n] if m == 'o' else 'w', ls='', ms=7, mew=1.6,
+                       label=f'{text}, survey at {when}') for n, text in ((2, '2 % noise'), (10, '10 % noise, 70 % repeated'))
+                for m, when in (('o', 'dawn'), ('s', 'dusk and dawn'))], ncol=3)
+    save(fig, 'fig15_lift_runs.png')
 
 
 def lift_figure(days=(8, 17, 26), n_days=28, step_h=3):
@@ -616,7 +677,7 @@ def states_figures(name, days=(1, 3, 6, 13), depths=(0.10, 0.30, 0.60)):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('what', choices=['depth', 'twin', 'sensitivity', 'soils', 'da', 'states', 'benchmark', 'spread', 'lift'])
+    p.add_argument('what', choices=['depth', 'twin', 'sensitivity', 'soils', 'da', 'states', 'benchmark', 'spread', 'lift', 'lift_runs', 'wrong_model'])
     p.add_argument('runs', nargs='*')
     a = p.parse_args()
     if a.what == 'depth':
@@ -631,6 +692,10 @@ if __name__ == '__main__':
         benchmark_figure()
     elif a.what == 'spread':
         spread_figure(a.runs)  # optional: saved score tables
+    elif a.what == 'wrong_model':
+        wrong_model_figure(a.runs)
+    elif a.what == 'lift_runs':
+        lift_runs_figure(*a.runs)
     elif a.what == 'lift':
         lift_figure()
     elif a.what == 'da':
