@@ -287,6 +287,31 @@ def test_members_with_the_true_soil_reproduce_the_truth(tmp_path, monkeypatch):
     assert np.abs(other / rhoa - 1).max() > 0.03          # the soil matters for the data
 
 
+@needs_cathy
+@pytest.mark.parametrize('method', ['enkf', 'esmda'])
+def test_every_member_runs_with_its_own_roots_and_soil(method, tmp_path, monkeypatch):
+    """The CATHY input of each member must hold the values that the DA gave to that member."""
+    import run_da
+
+    monkeypatch.setattr(cfg, 'DATA', str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    seen = []
+    info = run_da.run(run_da.parse(['-method', method, '-fit', 'soil', '-keep'] +
+                                   '-days 1 -stepH 6 -nens 4 -iter 1 -noise 10'.split()))
+    table = pd.read_csv(tmp_path / 'da' / info['name'] / 'params.csv')
+    for m in range(4):
+        path = tmp_path / 'projects' / info['name'] / 'DA_Ensemble' / f'cathy_{m + 1}' / 'input' / 'soil'
+        with open(path) as f:
+            lines = [x.split() for x in f if x.strip()]
+        roots = [float(x[3]) for x in lines[3 + cfg.N_BARE:3 + cfg.N_BARE + cfg.N_PLANTS]]
+        soil = [x for x in lines if len(x) == 8 and x[0][0].isdigit()][-1]
+        file_values = np.array(roots + [float(soil[0]), float(soil[5]), float(soil[7])])
+        seen.append(file_values)
+        given = table[table.member == m][info['params']].to_numpy()
+        assert (np.abs(given / file_values - 1).max(1) < 0.01).any()
+    assert np.std(seen, axis=0).min() > 0
+
+
 def test_twins_and_stage_3():
     import run_benchmark
     import run_da

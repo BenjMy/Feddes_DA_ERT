@@ -169,10 +169,20 @@ def line_da_class():
     pyCATHY (main, Dec 2026) writes the state of a window as the start of the next one only after the first
     analysis: until then every forcing window restarts from the prior initial condition, so the rain and uptake
     before the first survey are lost.
+    When root depths and soil parameters are updated together, pyCATHY also writes the soil file of every member
+    with the root depths of the last member; here each member keeps its own.
     """
     from pyCATHY.DA import cathy_DA
+    from pyCATHY.importers import cathy_inputs
 
     class LineDA(cathy_DA.DA):
+        def _write_member_soil(self, df, pert_control_name, shellprint_update):
+            # working directory: the folder of the member, whose file already holds its new root depths
+            _, feddes = cathy_inputs.read_soil(os.path.join('input', 'soil'), self.dem_parameters,
+                                               self.cathyH['MAXVEG'])
+            self.soil_FP['FP_map'] = feddes
+            super()._write_member_soil(df, pert_control_name, shellprint_update)
+
         def _update_states_from_analysis(self, list_parm2update, cycle_nb, analysis):
             if cycle_nb == 0 and analysis is not None and len(analysis):
                 cycle_nb = 1
