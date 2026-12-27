@@ -57,6 +57,11 @@ def stage_remedy():
     return [f'{c} {o} -seed {s}' for s in SEEDS for o in options for c in both]
 
 
+def stage_spread():
+    """The remedies again, with the ERT error given to the DA doubled to widen the spread."""
+    return [c.replace(NOISE, f'{NOISE} -err 20') for c in stage_remedy()]
+
+
 def stage_lift():
     """Hydraulic lift in the truth and the model, or in one of them; survey hours; data quality."""
     return [f'-lift {lift} -surveys {surveys} {noise} -method enkf -loc covariance -seed {s}'
@@ -64,7 +69,8 @@ def stage_lift():
             for noise in ('-noise 2', NOISE)]
 
 
-STAGES = {'1': stage_1, '2': stage_2, '3': stage_3, 'remedy': stage_remedy, 'lift': stage_lift}
+STAGES = {'1': stage_1, '2': stage_2, '3': stage_3, 'remedy': stage_remedy, 'spread': stage_spread,
+          'lift': stage_lift}
 RESULTS = ('run.json', 'params.csv', 'states.npz')
 
 

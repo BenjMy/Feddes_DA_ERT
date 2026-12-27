@@ -408,11 +408,11 @@ def test_twins_and_stage_3():
     assert run_da.FivePlants(run_da.parse(['-fit', 'soil'])).truth[5] == cfg.SOIL['PERMX'][0]
 
 
-def test_stage_remedy_has_new_cases():
+def test_stages_remedy_and_spread_have_new_cases():
     import run_benchmark
 
-    folders = {s: [run_benchmark.folder(c) for c in run_benchmark.STAGES[s]()] for s in ('1', '2', '3', 'remedy')}
-    assert len(set(folders['remedy'])) == 24
+    folders = {s: [run_benchmark.folder(c) for c in run_benchmark.STAGES[s]()] for s in ('1', '2', '3', 'remedy', 'spread')}
+    assert len(set(folders['remedy'])) == len(set(folders['spread'])) == 24
     assert len(set(sum(folders.values(), []))) == sum(len(set(f)) for f in folders.values())
 
 
