@@ -493,6 +493,21 @@ def remedy_figure(tables=None):
     error_and_spread(rows, 'fig16_benchmark_remedies.png', xmax=8)
 
 
+def assumed_error_figure(tables=None):
+    """The remedies with the ERT error given to the DA at 10 % and doubled."""
+    t = load_scores(['remedy', 'spread'], tables)
+    groups = [('Wrong starting water', dict(twin='water', start='uneven')),
+              ('Wrong soil and starting water', dict(twin='hard', start='uneven')),
+              ('Wrong Archie law', dict(twin='archie', fit='archie')),
+              ('Wrong starting water and Archie law', dict(twin='field', start='uneven', fit='archie'))]
+    rows = []
+    for title, case in groups:
+        rows.append((title, None))
+        rows += [(f'{METHOD[m]}, {err} % assumed', pick(t, m, err=err, **case))
+                 for m in ('enkf', 'esmda') for err in (10, 20)]
+    error_and_spread(rows, 'fig17_benchmark_assumed_error.png', xmax=5)
+
+
 def lift_runs_figure(table=None):
     """Tree depth, crop depth and lift conductance estimated on the agroforestry line, one dot per run."""
     import pandas as pd
@@ -698,7 +713,7 @@ def states_figures(name, days=(1, 3, 6, 13), depths=(0.10, 0.30, 0.60)):
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('what', choices=['depth', 'twin', 'sensitivity', 'soils', 'da', 'states', 'benchmark', 'spread', 'lift', 'lift_runs', 'wrong_model',
-                                'remedy'])
+                                'remedy', 'assumed_error'])
     p.add_argument('runs', nargs='*')
     a = p.parse_args()
     if a.what == 'depth':
@@ -717,6 +732,8 @@ if __name__ == '__main__':
         wrong_model_figure(a.runs)
     elif a.what == 'remedy':
         remedy_figure(a.runs)
+    elif a.what == 'assumed_error':
+        assumed_error_figure(a.runs)
     elif a.what == 'lift_runs':
         lift_runs_figure(*a.runs)
     elif a.what == 'lift':
