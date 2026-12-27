@@ -49,6 +49,14 @@ def stage_3():
     return [f'{c} -seed {s}' for s in SEEDS for c in cases]
 
 
+def stage_remedy():
+    """Remedies for the two largest model errors: uneven starting water in the ensemble, Archie law estimated."""
+    both = [f'-method {m} {NOISE}' for m in ('enkf', 'esmda')]
+    options = ['-twin water -start uneven', '-twin hard -start uneven', '-twin archie -fit archie',
+               '-twin field -start uneven -fit archie']
+    return [f'{c} {o} -seed {s}' for s in SEEDS for o in options for c in both]
+
+
 def stage_lift():
     """Hydraulic lift in the truth and the model, or in one of them; survey hours; data quality."""
     return [f'-lift {lift} -surveys {surveys} {noise} -method enkf -loc covariance -seed {s}'
@@ -56,7 +64,7 @@ def stage_lift():
             for noise in ('-noise 2', NOISE)]
 
 
-STAGES = {'1': stage_1, '2': stage_2, '3': stage_3, 'lift': stage_lift}
+STAGES = {'1': stage_1, '2': stage_2, '3': stage_3, 'remedy': stage_remedy, 'lift': stage_lift}
 RESULTS = ('run.json', 'params.csv', 'states.npz')
 
 

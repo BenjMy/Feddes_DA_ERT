@@ -3,7 +3,8 @@
     python score.py -stage 1
     python score.py -stage lift
 
-Writes DATA/score_stage<n>.csv (and score_stage<n>_soil.csv where the soil is estimated), one row per run and plant:
+Writes DATA/score_stage<n>.csv, one row per run and plant (and score_stage<n>_soil.csv or _archie.csv, one row per
+parameter, where the soil or the Archie law is estimated):
   estimate, sd   ensemble mean and standard deviation of ZROOT after the last update (m)
   error          |estimate - truth| (m)
   recovered      error within config.TOLERANCE
@@ -24,8 +25,9 @@ import config as cfg
 import run_benchmark
 
 OPTIONS = ['method', 'loc', 'forcing', 'soil', 'freqH', 'noise', 'err', 'persist', 'badelec', 'nens', 'inflate', 'twin',
-           'fit']
-DEFAULTS = {'inflate': 1.0, 'twin': 'easy', 'fit': 'roots'}                 # options that the first runs did not have
+           'fit', 'start']
+# options that the first runs did not have
+DEFAULTS = {'inflate': 1.0, 'twin': 'easy', 'fit': 'roots', 'start': 'uniform'}
 PLANTS = [f'ZROOT{i + 1}' for i in range(cfg.N_PLANTS)]
 
 
@@ -107,11 +109,11 @@ if __name__ == '__main__':
             sd=('sd', 'mean'), covered=('covered', 'mean')).round(3).to_string())
     else:
         print(summary(t).to_string())
-        if (t.fit == 'soil').any():
-            soil = score_parameters(a.stage, OPTIONS)
-            soil = soil[(soil.fit == 'soil') & ~soil.parameter.isin(PLANTS)]
-            soil.to_csv(os.path.join(cfg.DATA, f'score_stage{a.stage}_soil.csv'), index=False, float_format='%.6g')
-            vary = [k for k in OPTIONS if k == 'method' or soil[k].nunique() > 1]
-            print(soil.groupby(['parameter'] + vary).agg(runs=('seed', 'nunique'), truth=('truth', 'mean'),
-                                                         estimate=('estimate', 'mean'), sd=('sd', 'mean'),
-                                                         covered=('covered', 'mean')).to_string(float_format='%.3g'))
+        for fit in sorted(set(t.fit) - {'roots'}):
+            other = score_parameters(a.stage, OPTIONS)
+            other = other[(other.fit == fit) & ~other.parameter.isin(PLANTS)]
+            other.to_csv(os.path.join(cfg.DATA, f'score_stage{a.stage}_{fit}.csv'), index=False, float_format='%.6g')
+            vary = [k for k in OPTIONS if k == 'method' or other[k].nunique() > 1]
+            print(other.groupby(['parameter'] + vary).agg(runs=('seed', 'nunique'), truth=('truth', 'mean'),
+                                                          estimate=('estimate', 'mean'), sd=('sd', 'mean'),
+                                                          covered=('covered', 'mean')).to_string(float_format='%.3g'))

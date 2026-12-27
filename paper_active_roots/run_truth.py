@@ -17,15 +17,34 @@ import line_model
 from line_ert import LineERT
 
 
+def smooth(a, length):
+    """Square root of a Gaussian correlation between the positions a."""
+    w = np.exp(-((a[:, None] - a) / length) ** 2)
+    return w / np.sqrt((w ** 2).sum(1, keepdims=True))
+
+
+def head_patterns(x, depth):
+    """Main patterns (n, n_depth, n_x) of `uneven_head`, without its mean (m).
+
+    Their sum weighted by independent standard normal numbers has the statistics of the uneven head. Only the
+    patterns that hold START_VARIANCE of its variance are kept, scaled so that the variance stays the same.
+    """
+    uz, sz, _ = np.linalg.svd(smooth(np.asarray(depth), cfg.UNEVEN_PSI_Z))
+    ux, sx, _ = np.linalg.svd(smooth(np.asarray(x), cfg.UNEVEN_PSI_X))
+    size = np.outer(sz, sx)
+    order = np.argsort(size.ravel())[::-1]
+    share = np.cumsum(size.ravel()[order] ** 2) / (size ** 2).sum()
+    n = np.searchsorted(share, cfg.START_VARIANCE) + 1
+    iz, ix = np.unravel_index(order[:n], size.shape)
+    scale = cfg.UNEVEN_PSI_SD / np.sqrt(share[n - 1])
+    return scale * size[iz, ix][:, None, None] * uz.T[iz][:, :, None] * ux.T[ix][:, None, :]
+
+
 def uneven_head(x, depth, seed):
     """Initial pressure head (n_depth, n_x) of the harder twin: a smooth random field around PSI_INI."""
-    def smooth(a, length):                                # square root of a Gaussian correlation
-        w = np.exp(-((a[:, None] - a) / length) ** 2)
-        return w / np.sqrt((w ** 2).sum(1, keepdims=True))
-
     white = np.random.default_rng([int(seed), 7]).standard_normal((len(depth), len(x)))
     field = smooth(np.asarray(depth), cfg.UNEVEN_PSI_Z) @ white @ smooth(np.asarray(x), cfg.UNEVEN_PSI_X).T
-    return np.minimum(cfg.PSI_INI + cfg.UNEVEN_PSI_SD * field, -0.1)
+    return np.minimum(cfg.PSI_INI + cfg.UNEVEN_PSI_SD * field, cfg.UNEVEN_PSI_MAX)
 
 
 def build_other(simu, forcing, days, step_h, zroot, differs, seed):

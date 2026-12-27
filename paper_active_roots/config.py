@@ -66,8 +66,10 @@ PSI_INI = -1.0                                           # uniform initial press
 TRUE_SOIL_FACTORS = {'PERMX': 2.0, 'PERMY': 2.0, 'PERMZ': 2.0, 'VGNCELL': 0.96, 'VGPSATCELL': 0.8}
 # true initial head: PSI_INI plus an uneven part with this standard deviation and correlation lengths (m)
 UNEVEN_PSI_SD, UNEVEN_PSI_X, UNEVEN_PSI_Z = 0.30, 1.0, 0.30
+UNEVEN_PSI_MAX = -0.1                                    # the uneven head stays unsaturated (m)
 # what differs in the truth, by twin
-TWINS = {'easy': (), 'hard': ('soil', 'water'), 'soil': ('soil',), 'water': ('water',), 'archie': ('archie',)}
+TWINS = {'easy': (), 'hard': ('soil', 'water'), 'soil': ('soil',), 'water': ('water',), 'archie': ('archie',),
+         'field': ('water', 'archie')}
 
 # --- water uptake (Feddes) --------------------------------------------------------------------------------
 PCANA, PCREF, PCWLT, PZ, OMGC = -0.3, -5.0, -80.0, 1.0, 1.0
@@ -99,6 +101,11 @@ PRIOR_PSI = (PSI_INI, 0.20)
 # one value for the whole soil, centred on SOIL; sd of ln for Ks and psi_s (1 / alpha), of the value for n
 SOIL_PRIOR = {'Ks': ('Ks', 'PERMX', 0.7, None), 'n': ('n_VG', 'VGNCELL', 0.10, (1.15, 2.20)),
               'psi_s': ('SATCELL_VG', 'VGPSATCELL', 0.3, None)}
+# Archie parameters estimated with -fit archie, as SOIL_PRIOR: {name in pyCATHY: (prior sd, bounds)}, centred on ARCHIE.
+# m only appears in a product with rFluid when the porosity is uniform, so it cannot be estimated as well
+ARCHIE_PRIOR = {'rFluid_Archie': (0.75, (1.0, 20.0)), 'n_Archie': (0.20, (1.3, 3.0))}
+# run_da.py -start uneven: share of the variance of the uneven head kept by the patterns given to the members
+START_VARIANCE = 0.95
 PSI_BOUNDS = (-150.0, -0.01)                             # analysed heads are kept unsaturated
 
 TOLERANCE = 0.05                                         # success: |estimate - truth| within one CATHY layer

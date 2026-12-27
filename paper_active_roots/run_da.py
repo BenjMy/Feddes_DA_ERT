@@ -25,6 +25,7 @@ METHODS = ('enkf', 'esmda', 'pf', 'open')
 PLANTS = [f'ZROOT{i + 1}' for i in range(cfg.N_PLANTS)]
 # pyCATHY numbers ZROOT by vegetation class from 0, and the bare-soil classes come first (fixed root depth)
 PYCATHY_NAME = {p: f'ZROOT{cfg.N_BARE + i}' for i, p in enumerate(PLANTS)}
+START = 'start'                                          # weights of the starting patterns: start0, start1, ...
 LOC_C = 3.0                                              # correlation threshold: best of 1 and 3 in the rhizotron
 
 
@@ -45,9 +46,11 @@ def parser():
     p.add_argument('-inflate', type=float, default=1.0, help='EnKF: factor on the spread after each update')
     p.add_argument('-twin', default='easy', choices=list(cfg.TWINS),
                    help='what differs between the truth and the members: soil, water (uneven at the start), '
-                        'archie, or hard (soil and water)')
-    p.add_argument('-fit', default='roots', choices=('roots', 'soil'),
-                   help='soil: estimate Ks, n and psi_s of the soil with the root depths')
+                        'archie, hard (soil and water) or field (water and archie)')
+    p.add_argument('-fit', default='roots', choices=('roots', 'soil', 'archie'),
+                   help='estimated with the root depths: soil (Ks, n and psi_s) or archie (rFluid and n)')
+    p.add_argument('-start', default='uniform', choices=('uniform', 'uneven'),
+                   help='uneven: every member starts from its own uneven head, which ES-MDA also corrects')
     p.add_argument('-iter', type=int, default=4, help='ES-MDA iterations')
     p.add_argument('-seed', type=int, default=1, help='prior, filter and data noise')
     p.add_argument('-keep', action='store_true', help='keep the CATHY folders of the members')
@@ -62,6 +65,8 @@ def parse(argv=None, p=None):
         p.error('-freqH must be a multiple of -stepH')
     if a.loc != 'none' and a.method not in ('enkf', 'esmda'):
         p.error('-loc applies to enkf and esmda only')
+    if a.loc == 'exclusion' and a.start == 'uneven':
+        p.error('-start uneven has no data exclusion rule')
     if a.inflate != 1 and a.method != 'enkf':
         p.error('-inflate applies to enkf only')
     return a
@@ -72,7 +77,7 @@ def run_name(a):
     options = [(a.soil != 'loam', a.soil), (a.noise != cfg.NOISE_PCT, f'noise{a.noise:g}'),
                (a.err != a.noise, f'err{a.err:g}'), (a.persist, f'persist{a.persist:g}'),
                (a.badelec, f'bad{a.badelec}'), (a.inflate != 1, f'inflate{a.inflate:g}'), (a.twin != 'easy', a.twin),
-               (a.fit != 'roots', 'fitsoil')]
+               (a.fit != 'roots', f'fit{a.fit}'), (a.start != 'uniform', 'unevenstart')]
     extra = ''.join(f'_{text}' for used, text in options if used)
     return f'{a.method}{it}_{a.loc}_{a.forcing}_{a.days}d_step{a.stepH}h_every{a.freqH}h_N{a.nens}{extra}_s{a.seed}'
 
@@ -125,6 +130,25 @@ def sample_soil(simu, nens, seed):
     return ens
 
 
+def archie_scenario():
+    """Prior of the Archie parameters (config.ARCHIE_PRIOR)."""
+    names = list(cfg.ARCHIE_PRIOR)
+    mean = [cfg.ARCHIE[p][0] for p in names]
+    sds, bounds = zip(*cfg.ARCHIE_PRIOR.values())
+    return {'per_type': [None] * len(names), 'per_name': names, 'per_nom': mean, 'per_mean': mean,
+            'per_sigma': list(sds), 'per_bounds': [{'min': b[0], 'max': b[1]} for b in bounds],
+            'sampling_type': ['normal'] * len(names), 'transf_type': ['log-ratio'] * len(names),
+            'listUpdateParm': ['St. var.']}
+
+
+def sample_start(ens, n_patterns, seed):
+    """Weights of the patterns of the uneven starting head (run_truth.head_patterns), one entry per pattern."""
+    n_ens = np.size(ens['ic']['ini_perturbation'])
+    draw = np.random.default_rng([seed, 13]).standard_normal((n_patterns, n_ens))
+    return {f'{START}{i}': dict(ens['ic'], type_parm=f'{START}{i}', nominal=0.0, mean=0.0, sd=1.0,
+                                ini_perturbation=w.copy(), sampling=w.copy()) for i, w in enumerate(draw)}
+
+
 def observations(line, times, rhoa, a, folder):
     """pyCATHY observations of the surveys, in time order, with their noise."""
     from pyCATHY.DA.observations import read_observations
@@ -171,11 +195,30 @@ def line_da_class():
     before the first survey are lost.
     When root depths and soil parameters are updated together, pyCATHY also writes the soil file of every member
     with the root depths of the last member; here each member keeps its own.
+    With `start_patterns` (n, nodes) set, the starting head of a member is its uniform head plus its own mix of
+    these patterns.
     """
     from pyCATHY.DA import cathy_DA
     from pyCATHY.importers import cathy_inputs
 
     class LineDA(cathy_DA.DA):
+        start_patterns = None
+
+        def _update_parameter_member(self, ctx, key, key_root, ens_nb):
+            if key_root[0] != START:                      # the weights are written with 'ic'
+                super()._update_parameter_member(ctx, key, key_root, ens_nb)
+
+        def _update_ic_member(self, cycle_nb, dict_parm_pert, ens_nb, key, shellprint_update):
+            if self.start_patterns is None:
+                return super()._update_ic_member(cycle_nb, dict_parm_pert, ens_nb, key, shellprint_update)
+            if cycle_nb == 0:
+                w = [dict_parm_pert[f'{START}{i}']['ini_perturbation'][ens_nb]
+                     for i in range(len(self.start_patterns))]
+                head = dict_parm_pert[key]['ini_perturbation'][ens_nb] + np.asarray(w) @ self.start_patterns
+                self.update_ic(INDP=1, IPOND=0, pressure_head_ini=np.minimum(head, cfg.UNEVEN_PSI_MAX),
+                               filename=os.path.join(os.getcwd(), 'input', 'ic'), backup=False,
+                               shellprint_update=shellprint_update)
+
         def _write_member_soil(self, df, pert_control_name, shellprint_update):
             # working directory: the folder of the member, whose file already holds its new root depths
             _, feddes = cathy_inputs.read_soil(os.path.join('input', 'soil'), self.dem_parameters,
@@ -204,6 +247,12 @@ class FivePlants:
             for name, (key, column, _, _) in cfg.SOIL_PRIOR.items():
                 self.names[name] = key
                 self.truth.append(cfg.SOIL[column][0] * factors.get(column, 1.0))
+        if a.fit == 'archie':
+            true_law = cfg.TRUE_ARCHIE if 'archie' in cfg.TWINS[a.twin] else cfg.ARCHIE
+            for key in cfg.ARCHIE_PRIOR:
+                name = key.replace('_Archie', '')
+                self.names[name] = key
+                self.truth.append(true_law[key][0])
 
     def run_name(self, a):
         return run_name(a)
@@ -212,12 +261,19 @@ class FivePlants:
         return run_truth.twin(a.forcing, a.days, a.stepH, a.freqH, a.twin, a.seed)
 
     def build(self, simu, a):
-        return line_model.build(simu, a.forcing, a.days, a.stepH, zroot=[cfg.PRIOR_ZROOT[0]] * cfg.N_PLANTS)
+        grid = line_model.build(simu, a.forcing, a.days, a.stepH, zroot=[cfg.PRIOR_ZROOT[0]] * cfg.N_PLANTS)
+        if a.start == 'uneven':
+            simu.start_patterns = run_truth.head_patterns(grid.x, grid.depth)[:, grid.index[0], grid.index[1]]
+        return grid
 
     def sample_prior(self, simu, a):
         ens = sample_prior(simu, a.nens, a.seed)
         if a.fit == 'soil':                          # drawn apart: the root depths are those of the other runs
             ens = ens | sample_soil(simu, a.nens, a.seed)
+        if a.fit == 'archie':
+            ens = ens | sample_prior(simu, a.nens, 2000 + a.seed, archie_scenario())
+        if a.start == 'uneven':
+            ens = ens | sample_start(ens, len(simu.start_patterns), a.seed)
         return ens
 
 
@@ -250,7 +306,7 @@ def run(a, case=None):
     ens = case.sample_prior(simu, a)
     simu.set_Archie_parm(porosity=[cfg.POROSITY], **cfg.ARCHIE)
 
-    extra = ['ic'] if a.method == 'esmda' else []
+    extra = [k for k in ens if k == 'ic' or k.startswith(START)] if a.method == 'esmda' else []
     names = list(case.names.values()) + extra             # the filters correct the state, ES-MDA its start
     c = LOC_C if a.loc == 'covariance' else 0.0
     mask = case.data_mask(quadrupole_centres(line.scheme), params + extra) if a.loc == 'exclusion' else None

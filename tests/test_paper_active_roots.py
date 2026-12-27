@@ -312,6 +312,86 @@ def test_every_member_runs_with_its_own_roots_and_soil(method, tmp_path, monkeyp
     assert np.std(seen, axis=0).min() > 0
 
 
+@needs_cathy
+@pytest.mark.parametrize('method', ['enkf', 'esmda'])
+def test_members_with_the_true_start_and_archie_law_reproduce_the_truth(method, tmp_path, monkeypatch):
+    """Twin 'field': with the true uneven start, Archie law and root depths the predicted data must match."""
+    import run_da
+    import run_truth
+
+    monkeypatch.setattr(cfg, 'DATA', str(tmp_path))
+    monkeypatch.setattr(cfg, 'START_VARIANCE', 0.9999)    # enough patterns to write the true start exactly
+    monkeypatch.setattr(run_da, 'add_noise', lambda r, *options: r)
+    prior, start = run_da.sample_prior, run_da.sample_start
+    values = {run_da.PYCATHY_NAME[p]: z for p, z in zip(run_da.PLANTS, cfg.ZROOT_TRUE)}
+    values |= {key: cfg.TRUE_ARCHIE[key][0] for key in cfg.ARCHIE_PRIOR} | {'ic': cfg.PSI_INI}
+    near_one = 1 + 1e-6 * np.arange(3)
+
+    def true_prior(*args):
+        ens = prior(*args)
+        for key in set(ens) & set(values):
+            ens[key]['ini_perturbation'] = values[key] * near_one
+        return ens
+
+    def true_start(ens, n, seed):
+        grid = run_truth.load('weekly', 2, 6, 'field', seed)[1]
+        patterns = run_truth.head_patterns(grid.x, grid.depth).reshape(n, -1)
+        field = run_truth.uneven_head(grid.x, grid.depth, seed).ravel() - cfg.PSI_INI
+        weights = np.linalg.lstsq(patterns.T, field, rcond=None)[0]
+        ens = start(ens, n, seed)
+        for i, w in enumerate(weights):
+            ens[f'{run_da.START}{i}']['ini_perturbation'] = w * near_one
+        return ens
+    monkeypatch.setattr(run_da, 'sample_prior', true_prior)
+    monkeypatch.setattr(run_da, 'sample_start', true_start)
+    seen = spy_on_predictions(method, monkeypatch)
+    monkeypatch.chdir(tmp_path)
+    a = run_da.parse(['-method', method] + '-days 2 -stepH 6 -nens 3 -iter 1 -twin field -start uneven '
+                                           '-fit archie'.split())
+    info = run_da.run(a)
+    assert info['truth'][5:] == [5.5, 1.8] and info['params'][5:] == ['rFluid', 'n']
+    rhoa = run_truth.twin(a.forcing, a.days, a.stepH, a.freqH, 'field', a.seed)[-1]
+    pred = np.array(seen) if method == 'enkf' else seen[0].reshape(2, -1, 3)
+    assert np.abs(pred / rhoa[:, :, None] - 1).max() < 0.01
+    for kind in ('water', 'archie'):                      # each of the two differences matters for the data
+        assert np.abs(run_truth.twin(a.forcing, a.days, a.stepH, a.freqH, kind, a.seed)[-1] / rhoa - 1).max() > 0.03
+
+
+@needs_cathy
+@pytest.mark.parametrize('method', ['enkf', 'esmda'])
+def test_every_member_has_its_own_start_and_archie_law(method, tmp_path, monkeypatch):
+    import run_da
+    from pyCATHY.DA import cathy_DA, mapper
+
+    heads, laws = [], []
+    write_ic, predict = cathy_DA.DA.update_ic, mapper._map_ERT_parallel
+
+    def ic_spy(self, *args, **kw):
+        if 'cathy_' in os.getcwd() and np.ndim(kw.get('pressure_head_ini')) == 1:
+            heads.append(np.array(kw['pressure_head_ini']))
+        return write_ic(self, *args, **kw)
+
+    def map_spy(dict_obs, count, project, archie, *args, **kw):
+        laws.append([np.array(archie[key], float) for key in cfg.ARCHIE_PRIOR])
+        return predict(dict_obs, count, project, archie, *args, **kw)
+    monkeypatch.setattr(cathy_DA.DA, 'update_ic', ic_spy)
+    monkeypatch.setattr(mapper, '_map_ERT_parallel', map_spy)
+    monkeypatch.setattr(cfg, 'DATA', str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    a = run_da.parse(['-method', method] + '-days 2 -stepH 6 -nens 4 -iter 1 -noise 10 -start uneven '
+                                           '-fit archie'.split())
+    info = run_da.run(a)
+    table = pd.read_csv(tmp_path / 'da' / info['name'] / 'params.csv')
+    first = np.array(heads[:4])
+    assert first.std(1).min() > 0.1 and first.std(0).mean() > 0.2      # uneven, and different between the members
+    assert np.array(laws[0]).shape == (2, 4)
+    for k in (0, 1):                                      # the law of each prediction is that of the member
+        given = table[table['update'] == table['update'].unique()[k]][['rFluid', 'n']].to_numpy().T
+        assert np.allclose(laws[k if method == 'enkf' else 2 * k], given, rtol=1e-4)      # ES-MDA: 2 surveys a run
+    if method == 'esmda':                                 # the start is corrected too
+        assert np.abs(np.array(heads[-4:]) - first).max() > 0.01
+
+
 def test_twins_and_stage_3():
     import run_benchmark
     import run_da
@@ -326,6 +406,14 @@ def test_twins_and_stage_3():
     case = run_da.FivePlants(run_da.parse(['-twin', 'hard', '-fit', 'soil']))
     assert case.truth[5] == pytest.approx(2 * cfg.SOIL['PERMX'][0]) and list(case.names)[5:] == ['Ks', 'n', 'psi_s']
     assert run_da.FivePlants(run_da.parse(['-fit', 'soil'])).truth[5] == cfg.SOIL['PERMX'][0]
+
+
+def test_stage_remedy_has_new_cases():
+    import run_benchmark
+
+    folders = {s: [run_benchmark.folder(c) for c in run_benchmark.STAGES[s]()] for s in ('1', '2', '3', 'remedy')}
+    assert len(set(folders['remedy'])) == 24
+    assert len(set(sum(folders.values(), []))) == sum(len(set(f)) for f in folders.values())
 
 
 def test_score_of_a_run():
@@ -357,6 +445,12 @@ def test_uneven_initial_head_of_the_harder_twin():
     assert fields.std() == pytest.approx(cfg.UNEVEN_PSI_SD, rel=0.1)
     near, far = fields[:, 5, 50] - fields[:, 5, 51], fields[:, 5, 50] - fields[:, 5, 90]
     assert near.std() < 0.3 * far.std()                   # smooth along the line
+
+    patterns = run_truth.head_patterns(x, depth)          # the start of the members has the same statistics
+    draw = np.random.default_rng(0).standard_normal((400, len(patterns)))
+    members = np.tensordot(draw, patterns, 1)
+    assert members.std() == pytest.approx(cfg.UNEVEN_PSI_SD, rel=0.1)
+    assert np.diff(members, axis=2).std() == pytest.approx(np.diff(fields, axis=2).std(), rel=0.1)
 
 
 # --- agroforestry line --------------------------------------------------------------------------------------
