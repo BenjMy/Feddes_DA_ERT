@@ -400,15 +400,15 @@ def load_scores(stages, tables=None):
 
     t = pd.concat([pd.read_csv(f) for f in tables] if tables else [score.score_stage(s) for s in stages],
                   ignore_index=True)
-    defaults = dict(noise=10, err=10, nens=32, inflate=1.0, twin='easy', fit='roots')
+    defaults = dict(noise=10, err=10, nens=32, inflate=1.0, twin='easy', fit='roots', start='uniform')
     for column, default in defaults.items():               # the first tables do not hold them all
         t[column] = t[column].fillna(default) if column in t else default
     return t[(t['loc'] == 'none') & t.method.isin(['enkf', 'esmda'])]
 
 
-def pick(t, method, noise=10, err=10, nens=32, inflate=1.0, twin='easy', fit='roots'):
+def pick(t, method, noise=10, err=10, nens=32, inflate=1.0, twin='easy', fit='roots', start='uniform'):
     return t[(t.method == method) & (t.noise == noise) & (t.err == err) & (t.nens == nens) &
-             (t.inflate == inflate) & (t.twin == twin) & (t.fit == fit)]
+             (t.inflate == inflate) & (t.twin == twin) & (t.fit == fit) & (t.start == start)]
 
 
 def error_and_spread(rows, name, xmax=7):
@@ -471,6 +471,26 @@ def wrong_model_figure(tables=None):
         if all(len(c) for _, c in cases):
             rows += [(title, None)] + cases
     error_and_spread(rows, 'fig14_benchmark_stage3.png', xmax=8)
+
+
+def remedy_figure(tables=None):
+    """Uneven starting water in the ensemble, and Archie law estimated, against the same twins without them."""
+    t = load_scores(['1', '2', '3', 'remedy'], tables)
+    uneven, law = ('own uneven start', dict(start='uneven')), ('Archie law estimated', dict(fit='archie'))
+    groups = [('Nothing wrong in the model', {}, None), ('Wrong starting water', dict(twin='water'), uneven),
+              ('Wrong soil and starting water', dict(twin='hard'), uneven),
+              ('Wrong Archie law', dict(twin='archie'), law),
+              ('Wrong starting water and Archie law', dict(twin='field'),
+               ('both remedies', dict(start='uneven', fit='archie')))]
+    rows = []
+    for title, twin, remedy in groups:
+        rows.append((title, None))
+        for m in ('enkf', 'esmda'):
+            cases = [(METHOD[m], pick(t, m, **twin))]
+            if remedy:
+                cases.append((f'{METHOD[m]}, {remedy[0]}', pick(t, m, **twin, **remedy[1])))
+            rows += [c for c in cases if len(c[1])]       # the last twin was only run with the remedies
+    error_and_spread(rows, 'fig16_benchmark_remedies.png', xmax=8)
 
 
 def lift_runs_figure(table=None):
@@ -677,7 +697,8 @@ def states_figures(name, days=(1, 3, 6, 13), depths=(0.10, 0.30, 0.60)):
 
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument('what', choices=['depth', 'twin', 'sensitivity', 'soils', 'da', 'states', 'benchmark', 'spread', 'lift', 'lift_runs', 'wrong_model'])
+    p.add_argument('what', choices=['depth', 'twin', 'sensitivity', 'soils', 'da', 'states', 'benchmark', 'spread', 'lift', 'lift_runs', 'wrong_model',
+                                'remedy'])
     p.add_argument('runs', nargs='*')
     a = p.parse_args()
     if a.what == 'depth':
@@ -694,6 +715,8 @@ if __name__ == '__main__':
         spread_figure(a.runs)  # optional: saved score tables
     elif a.what == 'wrong_model':
         wrong_model_figure(a.runs)
+    elif a.what == 'remedy':
+        remedy_figure(a.runs)
     elif a.what == 'lift_runs':
         lift_runs_figure(*a.runs)
     elif a.what == 'lift':
