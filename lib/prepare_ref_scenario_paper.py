@@ -44,6 +44,38 @@ def build_atmbc_input_ref_synthetic(sc,forcing,name):
 
 
 
+# Realistic forcings without partial root-zone drying (Ben, 22 Dec 2026): uniform irrigation of the whole
+# surface on a weekly cycle, as in the 2023 rhizotron experiment (doses 13-29 mm, transpiration ~5 mm/day,
+# Mary et al. 2023, Biogeosciences), and potential ET with a day/night cycle.
+FORCINGS = {
+    'F1': dict(nb_of_days=14, et_mm_day=5.0, dose_mm=20.0, dose_every_days=7),   # experiment-like
+    'F2': dict(nb_of_days=14, et_mm_day=8.0, dose_mm=20.0, dose_every_days=7),   # high demand
+    'F1L': dict(nb_of_days=28, et_mm_day=5.0, dose_mm=20.0, dose_every_days=7),  # F1 over 4 weeks (23 Dec)
+}
+
+
+def build_atmbc_realistic(nb_of_days, delta_t=3600, et_mm_day=5.0, dose_mm=20.0, dose_every_days=7,
+                          dose_hour=8, dose_hours=1, day_start=6, day_end=20):
+    """Net atmospheric flux (m/s, CATHY sign: + = water in) on a regular grid of step delta_t (s).
+
+    Potential ET: half-sine between day_start and day_end h each day, et_mm_day per day in total
+    (zero at night). Irrigation: dose_mm over dose_hours from dose_hour, every dose_every_days days from
+    day 0; it replaces the ET of those hours.
+    """
+    t = np.arange(0, nb_of_days * 86400, delta_t)
+    hour = (t % 86400) / 3600.0 + 0.5 * delta_t / 3600.0     # step centre (h)
+    shape = np.where((hour > day_start) & (hour < day_end),
+                     np.sin(np.pi * (hour - day_start) / (day_end - day_start)), 0.0)
+    steps_per_day = int(round(86400 / delta_t))
+    daily = shape[:steps_per_day].sum() * delta_t             # integral of the shape over a day (s)
+    values = -(et_mm_day * 1e-3) * shape / daily              # m/s
+    day = (t // 86400).astype(int)
+    dose = (day % dose_every_days == 0) & ((t % 86400) / 3600.0 >= dose_hour) & \
+           ((t % 86400) / 3600.0 < dose_hour + dose_hours)
+    values[dose] = dose_mm * 1e-3 / (dose_hours * 3600.0)
+    return list(t.astype(float)), values
+
+
 def update_inputs_ref_model(simu,time_of_interest,sc,values,
                             pmin):
     sc['forcing'] = values
@@ -127,7 +159,8 @@ def update_inputs_ref_model(simu,time_of_interest,sc,values,
                     'ZROOT':ZROOT,'PZ':PZ,
                     'OMGC':OMGC}
     
-    simu.update_veg_map(indice_veg=veg_map, show=True)
+    simu.update_veg_map(indice_veg=veg_map, show=True,
+                         maxveg=int(np.max(veg_map)))  # MAXVEG is sticky in pyCATHY
     # cplt.indice_veg_plot(veg_map)
     sc['veg_map'] = veg_map
     
@@ -153,9 +186,11 @@ def update_inputs_ref_model(simu,time_of_interest,sc,values,
     
     #%%
     # """The choice of PMIN conditionne the switching condition"""
+    # pyCATHY reads FP_map[col].loc[iveg]: pass a table indexed by veg class 1..n
+    from rhizo_tools import feddes_table
     simu.update_soil(PMIN=pmin,
                       SPP_map=SoilPhysProp,
-                      FP_map=FeddesParam,
+                      FP_map=feddes_table(FeddesParam),
                       verbose=True)
     #%%
     
@@ -280,7 +315,9 @@ def ERT_fwd_modelling_ref(simu,sc,
                                                     sequenceERT_pg, 
                                                     meshERT_pg, 
                                                     res0=res0,
-                                                    noise_level=sc['noise_level_ERT'])
+                                                    noise_level=sc['noise_level_ERT'],
+                                                    # pyCATHY only reads fwdNoiseLevel (default 5 %)
+                                                    fwdNoiseLevel=sc['noise_level_ERT'])
         d = {'a':ERT_predicted['a'], 
               'b':ERT_predicted['b'], 
               'k':ERT_predicted['k'], 

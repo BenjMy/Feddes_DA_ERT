@@ -9,6 +9,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import pyCATHY 
 from pyCATHY.cathy_tools import CATHY
+from results_io import load_results, assimilation_times, ert_data_err
 from pyCATHY.cathy_utils import dictObs_2pd
 
 from pyCATHY.importers import cathy_outputs as out_CT
@@ -99,9 +100,7 @@ def merge_results():
         simu = CATHY(dirName=path2prj, 
                      prj_name=simuName
                      ) 
-        test = simu.load_pickle_backup()
-        
-        results.append(simu.load_pickle_backup())
+        results.append(load_results(simu))
         
         # read pressure heads and stack
         df_psi_sols.append(out_CT.read_psi(path_2_sol + simuName_sol + '/output/psi'))
@@ -162,8 +161,7 @@ def plot_performance(id2plot):
     fig, ax = plt.subplots(2,1)
     for ri in range(len(results)):
         
-        obs_pd = dictObs_2pd(results[ri]['dict_obs'])
-        list_assimilation_times = obs_pd.index.get_level_values('assimilation time').to_list()
+        list_assimilation_times = assimilation_times(results[ri])
         results[ri]['df_performance'].time = list_assimilation_times
         
         DA_RMS(results[ri]['df_performance'],'ERT',ax=ax,
@@ -234,8 +232,7 @@ def plot_parm_dynamic(id2plot):
                                 if 'ks' in l:
                                     log = False
                                 
-                                obs_pd = dictObs_2pd(results[i]['dict_obs'])
-                                list_assimilation_times = obs_pd.index.get_level_values('assimilation time').to_list()
+                                list_assimilation_times = assimilation_times(results[i])
 
                                 # idass = list(np.arange(0,len(results[i]['df_DA']['time'].unique()),2))
                                 DA_plot_parm_dynamic(l, 

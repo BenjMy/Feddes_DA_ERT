@@ -9,6 +9,7 @@ Created on Mon Feb  7 19:16:01 2022
 
 import os 
 from pyCATHY.cathy_tools import CATHY
+from results_io import load_results, assimilation_times, ert_data_err
 from pyCATHY.plotters import cathy_plots as pltCT
 from pyCATHY.importers import cathy_outputs as out_CT
 import pyvista as pv
@@ -113,7 +114,7 @@ simu = CATHY(dirName=path_2_sol,
              notebook=True
              ) 
 
-results = simu.load_pickle_backup(path_2_sol + prj_name_sol + '/' + prj_name_sol + '.pkl')
+results = load_results(simu, path_2_sol + prj_name_sol + '/' + prj_name_sol + '.pkl')
 df_psi_sol = out_CT.read_psi(path_2_sol + prj_name_sol + '/output/psi')
 df_sw_sol = out_CT.read_sw(path_2_sol + prj_name_sol + '/output/sw')
 grid3d=simu.read_outputs('grid3d')    

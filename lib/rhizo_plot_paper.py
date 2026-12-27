@@ -7,6 +7,7 @@ Created on Mon Feb  7 19:16:01 2022
 """
 
 from pyCATHY.cathy_tools import CATHY
+from results_io import load_results, assimilation_times, ert_data_err
 from pyCATHY.importers import cathy_outputs as out_CT
 from pyCATHY.importers import cathy_inputs as in_CT
 import pandas as pd
@@ -99,14 +100,14 @@ if __name__ == '__main__':
     # Load results of the DA saved in a pickle file
     # --------------------------------------------------
     try:
-        results = simu.load_pickle_backup()
+        results = load_results(simu)
     except:
         # log_simu['full_run'].loc[id2plot] = False
         # log_simu.to_csv('log_simu_done.csv',index=False)
         raise ValueError('can''t import pkl simu file')
     #%%
     print('NbEns:' + str(max(results['df_DA'].Ensemble_nb.unique())+1))
-    print('DataErr:' + str(results['dict_obs'][0]['ERT']['data_err']))
+    print('DataErr:' + str(ert_data_err(results)))
     print('ParmPert:' + str(results['dict_parm_pert'].keys()))
     # print('Freq:' + str(list(results['dict_parm_pert']['PCREF0'].keys())[-1]))
     print('prj_name_sol:' + prj_name_sol)

@@ -15,7 +15,7 @@ from pyCATHY import petro
 import pickle 
 import rhizo_tools
 
-from prepare_ref_scenario_paper import (build_atmbc_input_ref_synthetic, 
+from prepare_ref_scenario_paper import (build_atmbc_input_ref_synthetic, build_atmbc_realistic, FORCINGS,
                                         ERT_fwd_modelling_ref,
                                         update_inputs_ref_model
                                         )
@@ -202,12 +202,23 @@ models = {
              }
 
 
+# command line (optional): -model <name in models> -forcing paper|F1|F2
+import argparse
+_p = argparse.ArgumentParser()
+_p.add_argument('-model', default=list(models)[model_type])
+_p.add_argument('-forcing', default='paper', choices=['paper'] + list(FORCINGS))
+_cli, _ = _p.parse_known_args()
+
 path2prj ='../data/rhizo_models_paper'
-name_old = list(models)[model_type]
+name_old = _cli.model
 name = name_old
 name += '_ArchiePert' + str(pert_sigma_Archie)
 name += '_f' + str(freq)
 name += '_noise' + str(noise_level)
+if _cli.forcing != 'paper':
+    # realistic forcing (prepare_ref_scenario_paper.FORCINGS); the name ends in the forcing key
+    models[name_old].update(FORCINGS[_cli.forcing], forcing_key=_cli.forcing, delta_t=3600 * freq)
+    name += '_' + _cli.forcing
 models[name] = models.pop(name_old)
 sc = models[name]
 
@@ -258,7 +269,11 @@ grid = simu.read_outputs('grid3d')
 
 #%% build atmbc input ref synthetic
 # -----------------------------------------------------------------------------
-time_of_interest, values = build_atmbc_input_ref_synthetic(sc,sc['forcing'],name)
+if sc.get('forcing_key'):
+    time_of_interest, values = build_atmbc_realistic(sc['nb_of_days'], sc['delta_t'], sc['et_mm_day'],
+                                                     sc['dose_mm'], sc['dose_every_days'])
+else:
+    time_of_interest, values = build_atmbc_input_ref_synthetic(sc,sc['forcing'],name)
 
 fig, ax = plt.subplots(1)
 simu.update_atmbc(HSPATM=1,IETO=1,time=time_of_interest,

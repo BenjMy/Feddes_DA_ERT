@@ -372,7 +372,10 @@ class rhizotron(object):
         simu.run_processor(IPRT1=3,
                            TRAFLAG=0,
                            verbose=False)
-        self.grid = in_CT.read_grid3d(simu.project_name)
+        # read_grid3d lives in cathy_outputs and takes the path of output/grid3d
+        self.grid = out_CT.read_grid3d(os.path.join(simu.workdir,
+                                                    simu.project_name,
+                                                    'output', 'grid3d'))
         
         pass
     
@@ -553,8 +556,8 @@ class rhizotron(object):
                             )
         
         simu.update_parm(
-                            TIMPRTi=time_of_interest,
-                            TMAX=time_of_interest[-1],
+                            TIMPRTi=as_python_numbers(time_of_interest),
+                            TMAX=as_python_numbers(time_of_interest[-1]),
                             IPRT1=2,
                             # NODVP=nodes_vp,
                             # NUMVP=len(nodes_vp)
@@ -852,6 +855,74 @@ def ETp_synth(workdir,project_name,dict_ETp,show=False,**kwargs):
 
         
 
+def as_python_numbers(x):
+    """Plain Python number(s) from numpy scalars / arrays / lists.
+
+    pyCATHY writes the parm file with str(): with numpy >= 2 a numpy scalar is
+    written as e.g. 'np.int64(255600)', which CATHY cannot read.
+    """
+    return np.asarray(x).tolist()
+
+
+def feddes_table(feddes_param):
+    """Feddes parameters (dict of one value or one list per vegetation class) as the
+    table pyCATHY uses (rows = vegetation classes 1..n, 'Veg nb').
+
+    The DA updates the table in place by row position (param_tables._set_feddes_value),
+    which fails on a dict.
+    """
+    cols = {k: list(np.atleast_1d(as_python_numbers(v))) for k, v in feddes_param.items()}
+    nveg = max(len(v) for v in cols.values())
+    for k, v in cols.items():
+        if len(v) == 1 and nveg > 1:
+            cols[k] = v * nveg
+    table = pd.DataFrame(cols, index=np.arange(1, nveg + 1))
+    table.index.name = 'Veg nb'
+    return table
+
+
+STATE_UPDATE = 'St. var.'
+
+
+def expand_update_names(list_update, list_pert):
+    """Names of listUpdateParm as the keys pyCATHY really builds.
+
+    The paper scenarios list 'ZROOT', 'PCREF' ...; pyCATHY now builds one key per
+    vegetation class ('ZROOT0', 'ZROOT1' ...) and refuses names that were not built.
+    A name that is not a built key is replaced by all the built keys '<name><digits>'
+    (left as is when there is none, so that pyCATHY's check reports it).
+    """
+    built = [e['type_parm'] for e in list_pert]
+    out = []
+    for name in list_update:
+        if STATE_UPDATE in str(name) or name in built:
+            matches = [name]
+        else:
+            matches = [b for b in built
+                       if b.startswith(name) and b[len(name):].isdigit()] or [name]
+        out.extend(m for m in matches if m not in out)
+    return out
+
+
+def perturbate_scenario(simu, scenario, nens, **kwargs):
+    """`perturbate.perturbate` for a paper scenario.
+
+    Returns (list_pert, list_parm2update), listUpdateParm being mapped to the
+    built keys (see expand_update_names) and then checked by pyCATHY.
+    """
+    from pyCATHY.DA import perturbate
+    from pyCATHY.DA.scenario import check_update_parameters
+
+    list_update = list(scenario.get('listUpdateParm', [STATE_UPDATE]))
+    # build without the name check (done below, on the mapped names)
+    list_pert = perturbate.perturbate(simu,
+                                      {**scenario, 'listUpdateParm': [STATE_UPDATE]},
+                                      nens, **kwargs)
+    list_parm2update = expand_update_names(list_update, list_pert)
+    check_update_parameters(list_pert, list_parm2update)
+    return list_pert, list_parm2update
+
+
 def make_mesh(simu):
     # print('!!!!!!!!make_mesh is redundant with make_mesh defined in the class! this should only be temporary!!!!!!!!')
     
@@ -907,9 +978,6 @@ def update_rhizo_inputs_from_solution(simu_DA, nb_of_days,solution,**kwargs):
     zr=list((np.ones(len(zb)))/(nstr))
     
     # sum(zr)
-    veg_map = solution['veg_map'] 
-    simu_DA.update_veg_map(indice_veg=veg_map)
-
     simu_DA.update_prepo_inputs(delta_x=dx,delta_y=0.003, DEM=dem_synth,
                               # N=np.shape(dem_synth)[0],
                               # M=np.shape(dem_synth)[1],
@@ -917,6 +985,12 @@ def update_rhizo_inputs_from_solution(simu_DA, nb_of_days,solution,**kwargs):
                               nstr=nstr, zratio=zr,  base=max(zb),
                               dr=dx,
                               show=True)
+
+    # the veg map is checked against the DEM on disk: write it AFTER the DEM
+    # (as in rhizo_ref_scenario_paper.py), not before (default 20x20 DEM)
+    veg_map = solution['veg_map'] 
+    simu_DA.update_veg_map(indice_veg=veg_map,
+                           maxveg=int(np.max(veg_map)))  # MAXVEG is sticky in pyCATHY
     
     #%%
     simu_DA.run_preprocessor(verbose=True,
@@ -1032,7 +1106,8 @@ def update_rhizo_inputs_from_solution(simu_DA, nb_of_days,solution,**kwargs):
     #     veg_map[:,[4,5]]=5
         
         
-    simu_DA.update_veg_map(indice_veg=veg_map, show=True)
+    simu_DA.update_veg_map(indice_veg=veg_map, show=True,
+                           maxveg=int(np.max(veg_map)))
     
     """The choice of PMIN conditionne the switching condition"""
     
@@ -1051,14 +1126,14 @@ def update_rhizo_inputs_from_solution(simu_DA, nb_of_days,solution,**kwargs):
 
     simu_DA.update_soil(  PMIN=pmin,
                           SPP_map=SoilPhysProp,
-                          FP_map=FeddesParam,
+                          FP_map=feddes_table(FeddesParam),
                           verbose=True
                         )
     
     # df_SPP, df_FP = simu_DA.read_inputs('soil')
 
-    simu_DA.update_parm(TIMPRTi=time_of_interest,
-                        TMAX=time_of_interest[-1],
+    simu_DA.update_parm(TIMPRTi=as_python_numbers(time_of_interest),
+                        TMAX=as_python_numbers(time_of_interest[-1]),
                         IPRT1=2)
     
 
@@ -1263,11 +1338,23 @@ def create_project_dir(args):
 
 
 
-def backup_simulog_DA(DAinputs,scenarii, Snb):
+def next_project_id(log_ids, path2prj='../data/'):
+    """New project id: above every id of simuDAlog.csv AND every numeric project folder.
+
+    Runs whose log line was dropped (e.g. smoke tests restore simuDAlog.csv) still own their
+    folder; reusing that id would run a new DA inside another run's project."""
+    ids = [int(i) for i in pd.to_numeric(pd.Series(list(log_ids)), errors='coerce').dropna()]
+    if os.path.isdir(path2prj):
+        ids += [int(d) for d in os.listdir(path2prj)
+                if d.isdigit() and os.path.isdir(os.path.join(path2prj, d))]
+    return max(ids, default=-1) + 1
+
+
+def backup_simulog_DA(DAinputs,scenarii, Snb, path2prj='../data/'):
 
     DAinputs = vars(DAinputs)
     results_df = pd.read_csv('simuDAlog.csv',index_col=0)
-    now = datetime.now()
+    now = str(datetime.now())
     results_df_cols = DAinputs.keys()
     results_df_new = pd.DataFrame([DAinputs])
     results_df_new['sol_noise_level']= 0.05
@@ -1280,17 +1367,32 @@ def backup_simulog_DA(DAinputs,scenarii, Snb):
 
     # check if already exist
     cols2check = list(DAinputs.keys())
+    for c in cols2check:  # new CLI options (e.g. seed): old lines have no value, so never match
+        if c not in results_df.columns:
+            results_df[c] = np.nan
+    if 'fwdNoiseLevel' in results_df.columns:  # ... except the forward noise: pyCATHY's default 5 %
+        results_df['fwdNoiseLevel'] = results_df['fwdNoiseLevel'].fillna(5.0)
+    if 'locC' in results_df.columns:  # lines before -locC existed: no localisation
+        results_df['locC'] = results_df['locC'].fillna(0.0)
+    if 'noStateUpdate' in results_df.columns:  # lines before -noStateUpdate existed: states updated
+        results_df['noStateUpdate'] = results_df['noStateUpdate'].fillna(0)
+    if 'locType' in results_df.columns:  # lines before -locType existed: covariance localisation
+        results_df['locType'] = results_df['locType'].fillna('corr')
+    if 'dtmin' in results_df.columns:  # lines before -dtmin existed: 100 s
+        results_df['dtmin'] = results_df['dtmin'].fillna(1e2)
+    if 'capHead' in results_df.columns:  # lines before -capHead existed: no cap
+        results_df['capHead'] = results_df['capHead'].fillna(1e9)
     values = results_df_new[cols2check].values
     print((results_df[cols2check] == values).T)    
     matching_index = results_df.index[(results_df[cols2check] == values).all(axis=1)].tolist()
     if len(matching_index)>0:
-        now = datetime.now()
+        now = str(datetime.now())  # str column (Arrow string dtype in pandas >= 3)
         results_df.loc[matching_index, 'datetime'] = now
         matching_index_id = results_df['id'][matching_index].values[0]
     else:
         print('not existing')
         results_df_new['datetime']=now
-        results_df_new['id']=results_df['id'].max()+1
+        results_df_new['id']=next_project_id(results_df['id'], path2prj)
         results_df = pd.concat([results_df,results_df_new],ignore_index=True)
         matching_index_id = results_df_new['id'].values[0]
 

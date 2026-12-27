@@ -154,11 +154,10 @@ def DA_plot_time_dynamic(df_DA,state,
                                 state,
                                 nodes_of_interest,
                                 savefig=False,
+                                legend=False,
                                 ax=ax,
                                 **kwargs
                                 )
-    
-    ax.get_legend().remove()
     
     if solution is not None:
         # time = df_DA['time'].unique()

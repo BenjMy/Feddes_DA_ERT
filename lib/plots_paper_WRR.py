@@ -4,6 +4,7 @@
 Created on Tue Jun 25 16:30:17 2024
 """
 from pyCATHY.cathy_tools import CATHY
+from results_io import load_results, assimilation_times, ert_data_err
 import pandas as pd
 from prepare_rhizo_plot_paper import (
                                         unpickle_sol,
@@ -92,8 +93,8 @@ for simu_i in id2plot:
                 prj_name=str(simu_i), 
                 notebook=False
                 )   
-    RESULTS.append(simu.load_pickle_backup())
-    PARMS.append(simu.load_pickle_backup()['dict_parm_pert'])
+    RESULTS.append(load_results(simu))
+    PARMS.append(RESULTS[-1]['dict_parm_pert'])
 
 
 #%% Plot parm hist initial
