@@ -62,6 +62,17 @@ def stage_spread():
     return [c.replace(NOISE, f'{NOISE} -err 20') for c in stage_remedy()]
 
 
+def stage_frequency():
+    """Survey every 6 h, day or week over 28 days, wrong start and Archie law, with the remedies and a doubled error."""
+    return [f'-method {m} {NOISE} -err 20 -twin field -start uneven -fit archie -days 28 -freqH {h} -seed {s}'
+            for s in SEEDS for h in (24, 168, 6) for m in ('enkf', 'esmda')]
+
+
+def stage_seeds():
+    """Is the error of a plant a bias or chance? One case with seven more truths, priors and noises."""
+    return [f'-method esmda {NOISE} -err 20 -twin field -start uneven -fit archie -seed {s}' for s in range(4, 11)]
+
+
 def stage_lift():
     """Hydraulic lift in the truth and the model, or in one of them; survey hours; data quality."""
     return [f'-lift {lift} -surveys {surveys} {noise} -method enkf -loc covariance -seed {s}'
@@ -70,7 +81,7 @@ def stage_lift():
 
 
 STAGES = {'1': stage_1, '2': stage_2, '3': stage_3, 'remedy': stage_remedy, 'spread': stage_spread,
-          'lift': stage_lift}
+          'frequency': stage_frequency, 'seeds': stage_seeds, 'lift': stage_lift}
 RESULTS = ('run.json', 'params.csv', 'states.npz')
 
 
