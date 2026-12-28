@@ -508,6 +508,45 @@ def assumed_error_figure(tables=None):
     error_and_spread(rows, 'fig17_benchmark_assumed_error.png', xmax=5)
 
 
+def frequency_figure(tables=None):
+    """Error, spread and time to a stable estimate against the time between two surveys."""
+    t = load_scores(['frequency'], tables)
+    hours, names = [168, 24, 6], ['weekly', 'daily', '6-hourly']
+    fig, axes = plt.subplots(1, 3, figsize=(13, 5.2), layout='constrained', width_ratios=[1, 1, 1.5])
+    for ax, m in zip(axes, ('enkf', 'esmda')):
+        g = [t[(t.method == m) & (t.freqH == h)] for h in hours]
+        for k, c in enumerate(g):
+            per_seed = 100 * c.groupby('seed').error.mean()
+            ax.plot(k + 0.08 * (np.arange(len(per_seed)) - 1), per_seed, 'o', color=TRUE, ms=6, alpha=0.4, mew=0)
+            ax.text(k, 0.12, f'{100 * c.covered.mean():.0f} %', ha='center', color='#444444', fontsize=12)
+        ax.plot(range(3), [100 * c.error.mean() for c in g], 'o-', color=TRUE, lw=2, ms=10, mec='w')
+        ax.plot(range(3), [100 * c.sd.mean() for c in g], 'o-', color=BLUE, lw=2, ms=10, mec='w')
+        ax.set_xticks(range(3), names)
+        ax.set(xlim=(-0.4, 2.4), ylim=(0, 5), title=METHOD[m], ylabel='cm')
+    order = np.argsort(cfg.ZROOT_TRUE)
+    colors = DEPTHS([0.0, 0.5, 1.0])
+    ax = axes[2]
+    for j, h in enumerate(hours):
+        for k, plant in enumerate(order):
+            c = t[(t.method == 'enkf') & (t.freqH == h) & (t.plant == plant + 1)].sort_values('seed')
+            x = k + 0.25 * (j - 1) + 0.06 * (np.arange(len(c)) - 1)
+            ok = c.first_update.notna().to_numpy()
+            ax.plot(x[ok], c.first_update[ok], 'o', color=colors[j], ms=8, mec='w', zorder=3)
+            ax.plot(x[~ok], np.full((~ok).sum(), 30.5), 'x', color=colors[j], ms=8, mew=2, zorder=3)
+    ax.axhline(28, color=MUTED, ls=':', lw=1.4)
+    ax.set_xticks(range(len(order)), [f'{cfg.ZROOT_TRUE[p]:.2f}' for p in order])
+    ax.set_yticks([0, 7, 14, 21, 28, 30.5], ['0', '7', '14', '21', '28', 'not yet'])
+    ax.set(ylim=(-1, 32), xlabel='true root depth (m)', ylabel='day', title='EnKF: within 5 cm for good since day')
+    for ax in axes:
+        ax.grid(axis='y', alpha=0.25)
+    top_legend(fig, [Line2D([], [], color=TRUE, marker='o', lw=2, ms=9, label='mean error (pale: each seed)'),
+                     Line2D([], [], color=BLUE, marker='o', lw=2, ms=9, label='mean spread given by the DA'),
+                     Line2D([], [], ls='', label='%: truth inside the 5 to 95 % range')] +
+               [Line2D([], [], color=c, marker='o', ls='', ms=8, label=f'{n} surveys') for c, n in zip(colors, names)],
+               ncol=3)
+    save(fig, 'fig18_benchmark_frequency.png')
+
+
 def lift_runs_figure(table=None):
     """Tree depth, crop depth and lift conductance estimated on the agroforestry line, one dot per run."""
     import pandas as pd
@@ -713,7 +752,7 @@ def states_figures(name, days=(1, 3, 6, 13), depths=(0.10, 0.30, 0.60)):
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('what', choices=['depth', 'twin', 'sensitivity', 'soils', 'da', 'states', 'benchmark', 'spread', 'lift', 'lift_runs', 'wrong_model',
-                                'remedy', 'assumed_error'])
+                                'remedy', 'assumed_error', 'frequency'])
     p.add_argument('runs', nargs='*')
     a = p.parse_args()
     if a.what == 'depth':
@@ -734,6 +773,8 @@ if __name__ == '__main__':
         remedy_figure(a.runs)
     elif a.what == 'assumed_error':
         assumed_error_figure(a.runs)
+    elif a.what == 'frequency':
+        frequency_figure(a.runs)
     elif a.what == 'lift_runs':
         lift_runs_figure(*a.runs)
     elif a.what == 'lift':
