@@ -195,6 +195,71 @@ def test_esmda_with_a_correlation_threshold():
     assert np.abs(p).max() < 0.2
 
 
+def correlated_case():
+    """Linear case with a drifting signal: data y[t] = h[t] p + error, 70 % of the error variance repeated."""
+    rng = np.random.default_rng(3)
+    n_t, n_q, share, s2 = 8, 6, 0.7, 0.3 ** 2
+    h = rng.standard_normal((n_q, 2)) * np.linspace(0.3, 1, n_t)[:, None, None]
+    fixed = rng.standard_normal(n_q)
+    error = np.sqrt(s2) * (np.sqrt(share) * fixed + np.sqrt(1 - share) * rng.standard_normal((n_t, n_q)))
+    y = h @ np.array([0.8, -0.5]) + error
+    full = s2 * np.kron(share * np.ones((n_t, n_t)) + (1 - share) * np.eye(n_t), np.eye(n_q))
+    tall = h.reshape(-1, 2)
+    cov = np.linalg.inv(np.eye(2) + tall.T @ np.linalg.solve(full, tall))        # exact posterior, prior N(0, 1)
+    return h, y, share, s2, cov @ tall.T @ np.linalg.solve(full, y.ravel()), np.sqrt(np.diag(cov)), rng
+
+
+@pytest.mark.parametrize('method', ['enkf', 'esmda'])
+def test_offset_per_quadrupole_gives_the_exact_posterior(method):
+    import repeated_errors
+    from pyCATHY.DA import analysis
+    from pyCATHY.DA.esmda import esmda_update
+
+    h, y, share, s2, mean, sd, rng = correlated_case()
+    np.random.seed(0)
+    p = rng.standard_normal((2, 20000))
+    if method == 'esmda':
+        update = repeated_errors.smoother_update(esmda_update, 'offset', share, len(h))
+        for _ in range(4):
+            p = update(p, h.reshape(-1, 2) @ p, y.ravel(), np.full(y.size, s2), 4.0, rng=rng)
+    else:
+        localisation.adaptive.register(0.0)
+        step = repeated_errors.FilterUpdate(analysis.ANALYSES[localisation.adaptive.FILTER_NAME], 'offset', share)
+        for ht, yt in zip(h, y):                          # the state is a copy of the parameters
+            out = step(yt, np.full(len(yt), s2), p, p.copy(), ht @ p, analysis.AnalysisConfig())
+            p = out.analysis_param.T
+            assert out.analysis.shape == p.shape and np.allclose(out.analysis, p)
+            assert len(out.diagnostics['A']) == 4 and len(out.diagnostics['dAS']) == 2
+    assert np.allclose(p.mean(1), mean, atol=0.01) and np.allclose(p.std(1), sd, rtol=0.05)
+
+
+@pytest.mark.parametrize('method', ['enkf', 'esmda'])
+def test_difference_ignores_a_constant_error(method):
+    import repeated_errors
+    from pyCATHY.DA import analysis
+    from pyCATHY.DA.esmda import esmda_update
+
+    h, y, share, s2, *_ = correlated_case()
+    prior = np.random.default_rng(0).standard_normal((2, 50))
+    shift = 5 * np.random.default_rng(1).standard_normal(y.shape[1])
+    result = []
+    for data in (y, y + shift):
+        p, rng = prior.copy(), np.random.default_rng(2)
+        np.random.seed(2)
+        if method == 'esmda':
+            update = repeated_errors.smoother_update(esmda_update, 'difference', share, len(h))
+            p = update(p, h.reshape(-1, 2) @ p, data.ravel(), np.full(y.size, s2), 1.0, rng=rng)
+        else:
+            localisation.adaptive.register(0.0)
+            step = repeated_errors.FilterUpdate(analysis.ANALYSES[localisation.adaptive.FILTER_NAME], 'difference',
+                                                share)
+            for t, (ht, yt) in enumerate(zip(h, data)):
+                p = step(yt, np.full(len(yt), s2), p, p.copy(), ht @ p, analysis.AnalysisConfig()).analysis_param.T
+                assert t or np.allclose(p, prior)         # the first survey is only the reference
+        result.append(p)
+    assert np.allclose(*result) and not np.allclose(result[0], prior)
+
+
 def test_linear_sd():
     from run_sensitivity import linear_sd
 
@@ -411,9 +476,9 @@ def test_twins_and_stage_3():
 def test_later_stages_have_new_cases():
     import run_benchmark
 
-    folders = {s: [run_benchmark.folder(c) for c in run_benchmark.STAGES[s]()] for s in ('1', '2', '3', 'remedy', 'spread', 'frequency', 'seeds')}
+    folders = {s: [run_benchmark.folder(c) for c in run_benchmark.STAGES[s]()] for s in ('1', '2', '3', 'remedy', 'spread', 'frequency', 'seeds', 'repeated')}
     assert len(set(folders['remedy'])) == len(set(folders['spread'])) == 24
-    assert len(set(folders['frequency'])) == 18
+    assert len(set(folders['frequency'])) == 18 and len(set(folders['repeated'])) == 24
     assert len(set(sum(folders.values(), []))) == sum(len(set(f)) for f in folders.values())
 
 

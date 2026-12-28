@@ -18,6 +18,7 @@ import pandas as pd
 import config as cfg
 import line_model
 import localisation
+import repeated_errors
 import run_truth
 from line_ert import add_noise, quadrupole_centres
 
@@ -41,6 +42,9 @@ def parser():
     p.add_argument('-noise', type=float, default=cfg.NOISE_PCT, help='noise of the ERT data (%%)')
     p.add_argument('-err', type=float, default=None, help='data error given to the DA (%%); default: the noise')
     p.add_argument('-persist', type=float, default=0.0, help='correlation of the noise between surveys (0 to 1)')
+    p.add_argument('-repeated', default='ignore', choices=repeated_errors.KINDS,
+                   help='errors that repeat between surveys (-persist): ignored by the DA, removed by taking the '
+                        'change since the first survey, or estimated as one offset per quadrupole')
     p.add_argument('-badelec', type=int, default=0, help='number of electrodes out of order, drawn with the seed')
     p.add_argument('-nens', type=int, default=32)
     p.add_argument('-inflate', type=float, default=1.0, help='EnKF: factor on the spread after each update')
@@ -67,6 +71,8 @@ def parse(argv=None, p=None):
         p.error('-loc applies to enkf and esmda only')
     if a.loc == 'exclusion' and a.start == 'uneven':
         p.error('-start uneven has no data exclusion rule')
+    if a.repeated != 'ignore' and (a.method not in ('enkf', 'esmda') or a.loc == 'exclusion' or not a.persist):
+        p.error('-repeated needs -persist, enkf or esmda, and no data exclusion')
     if a.inflate != 1 and a.method != 'enkf':
         p.error('-inflate applies to enkf only')
     return a
@@ -76,7 +82,7 @@ def run_name(a):
     it = f'{a.iter}' if a.method == 'esmda' else ''
     options = [(a.soil != 'loam', a.soil), (a.noise != cfg.NOISE_PCT, f'noise{a.noise:g}'),
                (a.err != a.noise, f'err{a.err:g}'), (a.persist, f'persist{a.persist:g}'),
-               (a.badelec, f'bad{a.badelec}'), (a.inflate != 1, f'inflate{a.inflate:g}'), (a.twin != 'easy', a.twin),
+               (a.repeated != 'ignore', a.repeated), (a.badelec, f'bad{a.badelec}'), (a.inflate != 1, f'inflate{a.inflate:g}'), (a.twin != 'easy', a.twin),
                (a.fit != 'roots', f'fit{a.fit}'), (a.start != 'uniform', 'unevenstart')]
     extra = ''.join(f'_{text}' for used, text in options if used)
     return f'{a.method}{it}_{a.loc}_{a.forcing}_{a.days}d_step{a.stepH}h_every{a.freqH}h_N{a.nens}{extra}_s{a.seed}'
@@ -278,6 +284,7 @@ class FivePlants:
 
 
 def run(a, case=None):
+    from pyCATHY.DA import analysis as analysis_registry
     from pyCATHY.DA import cathy_DA, esmda, esmda_cathy
     from pyCATHY.DA.analysis import AnalysisConfig, DAConfig
     from pyCATHY.DA.observations import make_data_cov
@@ -319,6 +326,8 @@ def run(a, case=None):
         plain = esmda.esmda_update
         esmda.esmda_update = localisation.localised_update(plain, c, None if mask is None
                                                            else np.tile(mask, (1, len(times))))
+        if a.repeated != 'ignore':
+            esmda.esmda_update = repeated_errors.smoother_update(esmda.esmda_update, a.repeated, a.persist, len(times))
         try:
             res = simu.run_DA_esmda(dict_obs=obs, list_parm2update=names, dict_parm_pert=ens, parallel=True,
                                     list_assimilated_obs='all', da_config=DAConfig(**da_config),
@@ -332,6 +341,10 @@ def run(a, case=None):
         misfit = np.asarray(res.misfit_history).tolist()
     else:
         localisation.adaptive.register(c)
+        if a.repeated != 'ignore':
+            filters = analysis_registry.ANALYSES
+            filters[localisation.adaptive.FILTER_NAME] = repeated_errors.FilterUpdate(
+                filters[localisation.adaptive.FILTER_NAME], a.repeated, a.persist)
         analysis = AnalysisConfig(localisation_matrix=mask, inflation_states=a.inflate, inflation_params=a.inflate)
         filter_name = 'pf' if a.method == 'pf' else localisation.adaptive.FILTER_NAME
         simu.run_DA_sequential(dict_obs=obs, list_assimilated_obs='all', list_parm2update=['St. var.'] + names,

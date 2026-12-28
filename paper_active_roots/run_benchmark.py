@@ -74,6 +74,15 @@ def stage_seeds():
             for m in ('esmda', 'enkf') for s in range(4, 11)]
 
 
+def stage_repeated():
+    """ERT errors that repeat between surveys: change since the first survey, or one offset per quadrupole.
+
+    To compare with the daily and 6-hourly runs of the frequency stage, where the DA ignores the repetition.
+    """
+    return [f'-method {m} {NOISE} -err 20 -twin field -start uneven -fit archie -days 28 -freqH {h} -repeated {r} '
+            f'-seed {s}' for h in (24, 6) for s in SEEDS for r in ('offset', 'difference') for m in ('enkf', 'esmda')]
+
+
 def stage_lift():
     """Hydraulic lift in the truth and the model, or in one of them; survey hours; data quality."""
     return [f'-lift {lift} -surveys {surveys} {noise} -method enkf -loc covariance -seed {s}'
@@ -82,7 +91,8 @@ def stage_lift():
 
 
 STAGES = {'1': stage_1, '2': stage_2, '3': stage_3, 'remedy': stage_remedy, 'spread': stage_spread,
-          'frequency': stage_frequency, 'seeds': stage_seeds, 'lift': stage_lift}
+          'frequency': stage_frequency, 'seeds': stage_seeds,
+          'repeated': stage_repeated, 'lift': stage_lift}
 RESULTS = ('run.json', 'params.csv', 'states.npz')
 
 

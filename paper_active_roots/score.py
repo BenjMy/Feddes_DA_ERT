@@ -25,9 +25,9 @@ import config as cfg
 import run_benchmark
 
 OPTIONS = ['method', 'loc', 'forcing', 'soil', 'freqH', 'noise', 'err', 'persist', 'badelec', 'nens', 'inflate', 'twin',
-           'fit', 'start']
+           'fit', 'start', 'repeated']
 # options that the first runs did not have
-DEFAULTS = {'inflate': 1.0, 'twin': 'easy', 'fit': 'roots', 'start': 'uniform'}
+DEFAULTS = {'inflate': 1.0, 'twin': 'easy', 'fit': 'roots', 'start': 'uniform', 'repeated': 'ignore'}
 PLANTS = [f'ZROOT{i + 1}' for i in range(cfg.N_PLANTS)]
 
 
