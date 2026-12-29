@@ -547,6 +547,19 @@ def frequency_figure(tables=None):
     save(fig, 'fig18_benchmark_frequency.png')
 
 
+def repeated_figure(tables=None):
+    """ERT errors that repeat between surveys: ignored by the DA, one offset per quadrupole, change since the first."""
+    t = load_scores(['frequency', 'repeated'], tables)
+    t['repeated'] = t.repeated.fillna('ignore') if 'repeated' in t else 'ignore'
+    rows = []
+    for title, h in (('Daily surveys', 24), ('6-hourly surveys', 6)):
+        rows.append((title, None))
+        rows += [(f'{METHOD[m]}, {label}', t[(t.freqH == h) & (t.method == m) & (t.repeated == kind)])
+                 for m in ('enkf', 'esmda') for kind, label in (('ignore', 'repetition ignored'), ('offset', 'offsets'),
+                                                                ('difference', 'change since first'))]
+    error_and_spread(rows, 'fig19_benchmark_repeated.png', xmax=5)
+
+
 def lift_runs_figure(table=None):
     """Tree depth, crop depth and lift conductance estimated on the agroforestry line, one dot per run."""
     import pandas as pd
@@ -752,7 +765,7 @@ def states_figures(name, days=(1, 3, 6, 13), depths=(0.10, 0.30, 0.60)):
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('what', choices=['depth', 'twin', 'sensitivity', 'soils', 'da', 'states', 'benchmark', 'spread', 'lift', 'lift_runs', 'wrong_model',
-                                'remedy', 'assumed_error', 'frequency'])
+                                'remedy', 'assumed_error', 'frequency', 'repeated'])
     p.add_argument('runs', nargs='*')
     a = p.parse_args()
     if a.what == 'depth':
@@ -775,6 +788,8 @@ if __name__ == '__main__':
         assumed_error_figure(a.runs)
     elif a.what == 'frequency':
         frequency_figure(a.runs)
+    elif a.what == 'repeated':
+        repeated_figure(a.runs)
     elif a.what == 'lift_runs':
         lift_runs_figure(*a.runs)
     elif a.what == 'lift':
