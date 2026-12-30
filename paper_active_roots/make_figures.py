@@ -557,7 +557,7 @@ def repeated_figure(tables=None):
         rows += [(f'{METHOD[m]}, {label}', t[(t.freqH == h) & (t.method == m) & (t.repeated == kind)])
                  for m in ('enkf', 'esmda') for kind, label in (('ignore', 'repetition ignored'), ('offset', 'offsets'),
                                                                 ('difference', 'change since first'))]
-    error_and_spread(rows, 'fig19_benchmark_repeated.png', xmax=5)
+    error_and_spread(rows, 'fig21_benchmark_repeated.png', xmax=5)
 
 
 def lift_runs_figure(table=None):
